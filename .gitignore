@@ -1,0 +1,53 @@
+# Secrets, keys, tokens & local environment
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+id_rsa*
+*credentials*.json
+*.secrets*
+*mcp_token*
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+.coverage
+
+# Local database files
+*.db
+*.sqlite
+*.sqlite3
+*.dump
+pgdata/
+postgres_data/
+
+# Logs
+*.log
+logs/
+
+# Node / Frontend
+node_modules/
+dist/
+.vite/
+npm-debug.log*
+
+# Raw datasets & archives (do not redistribute without explicit permission)
+data/raw/
+data/raw/*.zip
+
+# IDE / OS
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store

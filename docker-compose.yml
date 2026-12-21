@@ -1,0 +1,51 @@
+services:
+  postgres:
+    image: postgres:18.6
+    container_name: twiggy-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-twiggy}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-twiggy_genie}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      # PostgreSQL 18+ stores versioned PGDATA under /var/lib/postgresql/<major>/docker
+      - twiggy_pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-twiggy} -d $${POSTGRES_DB:-twiggy_genie}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  commerce-api:
+    build:
+      context: ./commerce-api
+      dockerfile: Dockerfile
+    container_name: twiggy-commerce-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-twiggy}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-twiggy_genie}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
+      DATASET_PATH: /data/raw/twiggy_genie_v1
+      HIGH_VALUE_ORDER_THRESHOLD_INR: ${HIGH_VALUE_ORDER_THRESHOLD_INR:-2000}
+      BASE_DELIVERY_FEE_INR: ${BASE_DELIVERY_FEE_INR:-35}
+    ports:
+      - "${COMMERCE_API_PORT:-8000}:8000"
+    volumes:
+      - ./data:/data:ro
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)\""]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+
+volumes:
+  twiggy_pgdata:

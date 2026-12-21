@@ -1,0 +1,20 @@
+"""SQLAlchemy 2.0 ORM models exported for Alembic metadata discovery."""
+
+from app.models.cart import Cart, CartItem
+from app.models.catalog import Dish, Restaurant
+from app.models.order import Order, OrderConfirmation, OrderItem, OrderStatusHistory
+from app.models.user import McpToken, User, UserProfile
+
+__all__ = [
+    "User",
+    "UserProfile",
+    "McpToken",
+    "Restaurant",
+    "Dish",
+    "Cart",
+    "CartItem",
+    "OrderConfirmation",
+    "Order",
+    "OrderItem",
+    "OrderStatusHistory",
+]
