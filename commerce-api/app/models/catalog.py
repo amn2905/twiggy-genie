@@ -104,5 +104,8 @@ class Dish(TimestampMixin, Base):
     price: Mapped[int] = mapped_column(Integer, nullable=False)
     prep_minutes: Mapped[int] = mapped_column(Integer, nullable=False)
     rating: Mapped[Decimal] = mapped_column(Numeric(2, 1), nullable=False)
+    is_available: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default="true"
+    )
 
     restaurant: Mapped["Restaurant"] = relationship(back_populates="dishes")

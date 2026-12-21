@@ -1,10 +1,15 @@
-"""Cryptographic helpers: Argon2id password hashing and SHA-256 token digests."""
+"""Cryptographic helpers: Argon2id, JWT access tokens, opaque tokens, and digests."""
 
 from __future__ import annotations
 
 import hashlib
+import hmac
 import secrets
+import uuid
+from datetime import datetime, timedelta, timezone
+from typing import Any
 
+import jwt
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
 
@@ -16,6 +21,11 @@ _password_hasher = PasswordHasher(
     hash_len=32,
     salt_len=16,
 )
+
+JWT_ISSUER = "twiggy-commerce-api"
+JWT_AUDIENCE = "twiggy-commerce-api"
+MCP_TOKEN_PREFIX = "tg_mcp_"
+CONFIRMATION_PREFIX = "tg_conf_"
 
 
 def hash_password(password: str) -> str:
@@ -50,7 +60,75 @@ def sha256_hex(raw_value: str) -> str:
     return hashlib.sha256(raw_value.encode("utf-8")).hexdigest()
 
 
+def constant_time_equals(expected: str, supplied: str) -> bool:
+    """Constant-time string comparison resistant to timing side-channels."""
+    return hmac.compare_digest(expected.encode("utf-8"), supplied.encode("utf-8"))
+
+
 def generate_opaque_secret(prefix: str = "", nbytes: int = 32) -> str:
     """Generate a cryptographically random URL-safe secret token."""
     raw = secrets.token_urlsafe(nbytes)
     return f"{prefix}{raw}" if prefix else raw
+
+
+def generate_mcp_token() -> tuple[str, str, str]:
+    """Generate a raw MCP bearer token, display prefix, and SHA-256 digest."""
+    raw = generate_opaque_secret(prefix=MCP_TOKEN_PREFIX, nbytes=32)
+    return raw, raw[:14], sha256_hex(raw)
+
+
+def generate_confirmation_id() -> tuple[str, str]:
+    """Generate a raw single-use confirmation ID and its SHA-256 digest."""
+    raw = generate_opaque_secret(prefix=CONFIRMATION_PREFIX, nbytes=32)
+    return raw, sha256_hex(raw)
+
+
+def create_access_token(
+    *,
+    user_id: uuid.UUID,
+    email: str,
+    secret_key: str,
+    algorithm: str = "HS256",
+    expires_minutes: int = 60,
+    jti: str | None = None,
+) -> tuple[str, str, datetime]:
+    """Sign a short-lived JWT access token with unique jti for logout revocation."""
+    if not secret_key or len(secret_key) < 16:
+        raise ValueError("JWT_SECRET_KEY must be configured with at least 16 characters.")
+    now = datetime.now(timezone.utc)
+    expires_at = now + timedelta(minutes=expires_minutes)
+    token_jti = jti or str(uuid.uuid4())
+    payload: dict[str, Any] = {
+        "sub": str(user_id),
+        "email": email,
+        "jti": token_jti,
+        "iat": int(now.timestamp()),
+        "exp": int(expires_at.timestamp()),
+        "iss": JWT_ISSUER,
+        "aud": JWT_AUDIENCE,
+        "typ": "access",
+    }
+    encoded = jwt.encode(payload, secret_key, algorithm=algorithm)
+    return encoded, token_jti, expires_at
+
+
+def decode_access_token(
+    token: str,
+    *,
+    secret_key: str,
+    algorithm: str = "HS256",
+) -> dict[str, Any]:
+    """Verify signature, expiration, issuer, audience, and required claims."""
+    if not secret_key or len(secret_key) < 16:
+        raise ValueError("JWT_SECRET_KEY must be configured with at least 16 characters.")
+    payload = jwt.decode(
+        token,
+        secret_key,
+        algorithms=[algorithm],
+        audience=JWT_AUDIENCE,
+        issuer=JWT_ISSUER,
+        options={"require": ["sub", "jti", "exp", "iat"]},
+    )
+    if payload.get("typ") != "access":
+        raise jwt.InvalidTokenError("Invalid token type.")
+    return payload

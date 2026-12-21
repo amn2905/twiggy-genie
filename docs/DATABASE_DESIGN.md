@@ -96,12 +96,21 @@ All timestamps use `TIMESTAMPTZ NOT NULL DEFAULT NOW()` stored in UTC. Every use
 | `veg_type` | `VARCHAR(16)` | **NULLABLE**, CHECK (`veg_type IS NULL OR veg_type IN ('veg','egg','nonveg')`) | `NULL` = unknown dietary metadata |
 | `jain_friendly` | `BOOLEAN` | **NULLABLE** | Indexed; CHECK (`jain_friendly IS NULL OR NOT jain_friendly OR veg_type = 'veg'`) |
 | `spice_level` | `SMALLINT` | **NULLABLE**, CHECK (`spice_level IS NULL OR spice_level BETWEEN 0 AND 5`) | Dataset includes `0` (430 rows) |
-| `allergens` | `JSONB` | **NULLABLE** | `NULL` = unknown allergen metadata → **conservatively rejected** for users with allergens |
+| `allergens` | `JSONB` | **NULLABLE** (`none_as_null=True`) | SQL `NULL` = unknown allergen metadata → **conservatively rejected** for users with allergens |
 | `price` | `INTEGER` | NOT NULL, CHECK (`price > 0`) | Integer ₹ (`92`–`706` in v1) |
 | `prep_minutes` | `INTEGER` | NOT NULL, CHECK (`prep_minutes > 0`) | — |
 | `rating` | `NUMERIC(2,1)` | NOT NULL, CHECK (`rating BETWEEN 0 AND 5`) | — |
+| `is_available` | `BOOLEAN` | NOT NULL, DEFAULT `true` | Added in migration `0002_phase2_auth_and_lifecycle` |
 | `created_at` | `TIMESTAMPTZ` | NOT NULL | UTC |
 | `updated_at` | `TIMESTAMPTZ` | NOT NULL | UTC |
+
+### 2.5b `revoked_tokens` (Added in Migration `0002_phase2_auth_and_lifecycle`)
+| Column | Type | Constraints | Notes |
+| --- | --- | --- | --- |
+| `jti` | `VARCHAR(64)` | PK | JWT token ID revoked on `POST /api/auth/logout` |
+| `user_id` | `UUID` | FK → `users.id` (`CASCADE`), NOT NULL | Indexed |
+| `expires_at` | `TIMESTAMPTZ` | NOT NULL | Indexed; enables periodic cleanup |
+| `revoked_at` | `TIMESTAMPTZ` | NOT NULL | UTC timestamp of logout |
 
 Composite indexes: `(restaurant_id, veg_type, jain_friendly)`, `(restaurant_id, price)`, `(restaurant_id, spice_level)`.
 
@@ -171,7 +180,8 @@ CHECK invariants:
 | `user_id` | `UUID` | FK → `users.id` (`RESTRICT`), NOT NULL | Indexed |
 | `restaurant_id` | `VARCHAR(16)` | FK → `restaurants.id` (`RESTRICT`), NOT NULL | Indexed |
 | `confirmation_id_ref` | `UUID` | UNIQUE, FK → `order_confirmations.id` (`RESTRICT`), NOT NULL | Guarantees 1:1 replay prevention |
-| `status` | `VARCHAR(24)` | NOT NULL, CHECK (`status IN ('confirmed','preparing','out_for_delivery','delivered','cancelled')`) | Indexed |
+| `status` | `VARCHAR(24)` | NOT NULL, CHECK (`status IN ('PLACED','ACCEPTED','PREPARING','OUT_FOR_DELIVERY','DELIVERED','CANCELLED')`) | Default `'PLACED'`; updated in migration `0002` |
+| `status_updated_at` | `TIMESTAMPTZ` | NOT NULL | Indexed; used by `order_simulator` (`FOR UPDATE SKIP LOCKED`) |
 | `subtotal` | `INTEGER` | NOT NULL, CHECK (`subtotal > 0`) | Server-computed ₹ |
 | `delivery_fee` | `INTEGER` | NOT NULL, CHECK (`delivery_fee >= 0`) | Server-computed ₹ |
 | `service_fee` | `INTEGER` | NOT NULL, CHECK (`service_fee >= 0`) | Server-computed ₹ |
@@ -205,8 +215,8 @@ CHECK invariants:
 | --- | --- | --- | --- |
 | `id` | `UUID` | PK | — |
 | `order_id` | `UUID` | FK → `orders.id` (`CASCADE`), NOT NULL | Indexed `(order_id, changed_at)` |
-| `previous_status` | `VARCHAR(24)` | NULL | `NULL` on initial `confirmed` row |
-| `new_status` | `VARCHAR(24)` | NOT NULL, CHECK (`new_status IN ('confirmed','preparing','out_for_delivery','delivered','cancelled')`) | — |
+| `previous_status` | `VARCHAR(24)` | NULL | `NULL` on initial `PLACED` row; CHECK matches `ORDER_STATUSES` |
+| `new_status` | `VARCHAR(24)` | NOT NULL, CHECK (`new_status IN ('PLACED','ACCEPTED','PREPARING','OUT_FOR_DELIVERY','DELIVERED','CANCELLED')`) | — |
 | `actor` | `VARCHAR(24)` | NOT NULL, CHECK (`actor IN ('user','system','simulator')`) | Who triggered transition |
 | `changed_at` | `TIMESTAMPTZ` | NOT NULL | UTC |
 | `description` | `TEXT` | NULL | Optional human-readable event detail |

@@ -1,6 +1,6 @@
 # Twiggy Genie — Architecture
 
-> **Status:** Phase 1 complete and verified (`docker-compose.yml` + `commerce-api/` foundation running on Docker PostgreSQL 18.6; `18/18` tests passing). Phase 2+ (`auth`/cart/orders, `mcp-server`, `genie-agent`, `web`) not started yet.
+> **Status:** Phase 2 complete and verified (`commerce-api` running on Docker PostgreSQL 18.6, migration `0002_phase2_auth_and_lifecycle (head)`, `32/32` pytest tests passing). Phase 3+ (`mcp-server`, `genie-agent`, `web`) not started yet.
 
 ## 1. System Overview
 
@@ -124,17 +124,19 @@ If **both** `default_budget` and `₹2,000` are exceeded, **both** independent s
 
 ```mermaid
 stateDiagram-v2
-    [*] --> confirmed: place_order (atomic)
-    confirmed --> preparing: simulator / kitchen start
-    preparing --> out_for_delivery: simulator / rider pickup
-    out_for_delivery --> delivered: simulator / dropoff
-    confirmed --> cancelled: cancel_order
-    preparing --> cancelled: cancel_order
-    delivered --> [*]
-    cancelled --> [*]
+    [*] --> PLACED: place_order (atomic)
+    PLACED --> ACCEPTED: simulator
+    ACCEPTED --> PREPARING: simulator
+    PREPARING --> OUT_FOR_DELIVERY: simulator
+    OUT_FOR_DELIVERY --> DELIVERED: simulator
+    PLACED --> CANCELLED: cancel_order
+    ACCEPTED --> CANCELLED: cancel_order
+    PREPARING --> CANCELLED: cancel_order
+    DELIVERED --> [*]
+    CANCELLED --> [*]
 ```
 
-Every transition appends an immutable record to `order_status_history` with timestamp, actor (`system`, `user`, `simulator`), and note. Exact cancellation cutoff (e.g., allowed in `confirmed` and `preparing`, rejected in `out_for_delivery` and `delivered`) is enforced server-side.
+Every transition appends an immutable record to `order_status_history` with `previous_status`, `new_status`, `changed_at`, `actor` (`user`, `system`, `simulator`), and `description`. Cancellation is permitted before `OUT_FOR_DELIVERY` (`PLACED`, `ACCEPTED`, `PREPARING`). The simulator uses PostgreSQL `SELECT ... FOR UPDATE SKIP LOCKED` with configurable stage timings via environment variables (`ORDER_SIM_*`).
 
 ## 7. Dependencies & Integration Risks
 

@@ -3,12 +3,13 @@
 from app.models.cart import Cart, CartItem
 from app.models.catalog import Dish, Restaurant
 from app.models.order import Order, OrderConfirmation, OrderItem, OrderStatusHistory
-from app.models.user import McpToken, User, UserProfile
+from app.models.user import McpToken, RevokedToken, User, UserProfile
 
 __all__ = [
     "User",
     "UserProfile",
     "McpToken",
+    "RevokedToken",
     "Restaurant",
     "Dish",
     "Cart",

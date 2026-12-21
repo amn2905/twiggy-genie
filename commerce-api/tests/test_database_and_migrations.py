@@ -31,6 +31,7 @@ EXPECTED_TABLES = {
     "users",
     "user_profiles",
     "mcp_tokens",
+    "revoked_tokens",
     "restaurants",
     "dishes",
     "carts",
@@ -172,7 +173,7 @@ def test_relationship_integrity_and_duplicate_dish_names_allowed(db_session: Ses
         restaurant_id="R900",
         confirmation_id_ref=confirmation.id,
         order_number=f"TWG-{uuid.uuid4().hex[:8].upper()}",
-        status="confirmed",
+        status="PLACED",
         subtotal=300,
         delivery_fee=35,
         service_fee=0,
@@ -200,7 +201,7 @@ def test_relationship_integrity_and_duplicate_dish_names_allowed(db_session: Ses
         OrderStatusHistory(
             order_id=order.id,
             previous_status=None,
-            new_status="confirmed",
+            new_status="PLACED",
             actor="system",
             description="Order placed.",
         )

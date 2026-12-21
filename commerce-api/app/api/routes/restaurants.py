@@ -1,4 +1,4 @@
-"""Foundational restaurant and menu endpoints backed by PostgreSQL."""
+"""Restaurant and menu endpoints backed by PostgreSQL (Phase 1 + Phase 2 ETA/dietary)."""
 
 from __future__ import annotations
 
@@ -7,7 +7,10 @@ from typing import Literal
 from fastapi import APIRouter, Depends, Path, Query
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_db
+from app.api.deps import get_db, get_optional_current_user
+from app.core.config import Settings, get_settings
+from app.models.user import User
+from app.schemas.auth import DietType
 from app.schemas.catalog import DishResponse, MenuResponse, RestaurantDetail, RestaurantSummary
 from app.schemas.common import PaginatedResponse, PaginationMeta
 from app.services.catalog_service import (
@@ -29,12 +32,21 @@ def get_restaurants(
     is_open: bool | None = Query(default=None),
     price_band: int | None = Query(default=None, ge=1, le=4),
     min_rating: float | None = Query(default=None, ge=0.0, le=5.0),
+    veg_available: bool | None = Query(default=None),
+    jain_available: bool | None = Query(default=None),
+    max_dish_price: int | None = Query(default=None, gt=0),
+    max_eta_minutes: int | None = Query(default=None, gt=0),
+    diet: DietType | None = Query(default=None),
+    user_lat: float | None = Query(default=None, ge=-90.0, le=90.0),
+    user_lng: float | None = Query(default=None, ge=-180.0, le=180.0),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
     db: Session = Depends(get_db),
+    current_user: User | None = Depends(get_optional_current_user),
+    settings: Settings = Depends(get_settings),
 ) -> PaginatedResponse[RestaurantSummary]:
-    """List restaurants from PostgreSQL with optional filters and pagination."""
-    rows, total_items, total_pages = list_restaurants(
+    """List restaurants from PostgreSQL with Phase 1 + Phase 2 search/ETA filters."""
+    enriched_rows, total_items, total_pages = list_restaurants(
         db,
         city=city,
         cuisine=cuisine,
@@ -42,11 +54,28 @@ def get_restaurants(
         is_open=is_open,
         price_band=price_band,
         min_rating=min_rating,
+        veg_available=veg_available,
+        jain_available=jain_available,
+        max_dish_price=max_dish_price,
+        max_eta_minutes=max_eta_minutes,
+        diet=diet,
+        profile=current_user.profile if current_user else None,
+        user_lat=user_lat,
+        user_lng=user_lng,
+        settings=settings,
         page=page,
         page_size=page_size,
     )
+    items: list[RestaurantSummary] = []
+    for row, eta, dist, basis in enriched_rows:
+        summary = RestaurantSummary.model_validate(row)
+        summary.estimated_eta_minutes = eta
+        summary.distance_km = dist
+        summary.eta_basis = basis
+        items.append(summary)
+
     return PaginatedResponse[RestaurantSummary](
-        items=[RestaurantSummary.model_validate(row) for row in rows],
+        items=items,
         pagination=PaginationMeta(
             page=page,
             page_size=page_size,

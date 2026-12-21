@@ -22,6 +22,9 @@ COMMERCE_API_ROOT = Path(__file__).resolve().parents[1]
 REPO_ROOT = COMMERCE_API_ROOT.parent
 OFFICIAL_DATASET_PATH = REPO_ROOT / "data" / "raw" / "twiggy_genie_v1"
 
+TEST_JWT_SECRET = "test-jwt-secret-key-not-for-production-0123456789"
+TEST_INTERNAL_SECRET = "test-internal-service-secret-not-for-production-987654"
+
 _TABLES_TRUNCATE_SQL = text(
     """
     TRUNCATE TABLE
@@ -33,6 +36,7 @@ _TABLES_TRUNCATE_SQL = text(
         carts,
         dishes,
         restaurants,
+        revoked_tokens,
         mcp_tokens,
         user_profiles,
         users
@@ -45,7 +49,6 @@ def _resolve_test_database_url() -> str:
     explicit = os.getenv("TEST_DATABASE_URL")
     if explicit:
         return normalize_database_url(explicit)
-    # Derive `<db>_test` from DATABASE_URL so local tests stay isolated from dev data.
     base = normalize_database_url(
         os.getenv(
             "DATABASE_URL",
@@ -94,9 +97,25 @@ def alembic_config(test_database_url: str) -> Config:
 
 
 @pytest.fixture(scope="session")
+def monkeypatch_session():
+    from _pytest.monkeypatch import MonkeyPatch
+
+    mp = MonkeyPatch()
+    yield mp
+    mp.undo()
+
+
+@pytest.fixture(scope="session")
 def migrated_engine(test_database_url: str, alembic_config: Config, monkeypatch_session):
     _ensure_test_database_exists(test_database_url)
     monkeypatch_session.setenv("DATABASE_URL", test_database_url)
+    monkeypatch_session.setenv("JWT_SECRET_KEY", TEST_JWT_SECRET)
+    monkeypatch_session.setenv("INTERNAL_SERVICE_SECRET", TEST_INTERNAL_SECRET)
+    monkeypatch_session.setenv("ORDER_SIM_ENABLED", "false")
+    monkeypatch_session.setenv("BASE_DELIVERY_FEE_INR", "35")
+    monkeypatch_session.setenv("SERVICE_FEE_INR", "0")
+    monkeypatch_session.setenv("CONFIRMATION_TTL_MINUTES", "5")
+    monkeypatch_session.setenv("HIGH_VALUE_ORDER_THRESHOLD_INR", "2000")
     get_settings.cache_clear()
 
     command.downgrade(alembic_config, "base")
@@ -108,18 +127,11 @@ def migrated_engine(test_database_url: str, alembic_config: Config, monkeypatch_
     get_settings.cache_clear()
 
 
-@pytest.fixture(scope="session")
-def monkeypatch_session():
-    from _pytest.monkeypatch import MonkeyPatch
-
-    mp = MonkeyPatch()
-    yield mp
-    mp.undo()
-
-
 @pytest.fixture()
 def db_session(migrated_engine) -> Generator[Session, None, None]:
-    factory = sessionmaker(bind=migrated_engine, autoflush=False, autocommit=False, expire_on_commit=False)
+    factory = sessionmaker(
+        bind=migrated_engine, autoflush=False, autocommit=False, expire_on_commit=False
+    )
     session = factory()
     session.execute(_TABLES_TRUNCATE_SQL)
     session.commit()

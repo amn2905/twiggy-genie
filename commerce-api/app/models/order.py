@@ -128,13 +128,23 @@ class OrderConfirmation(Base):
     order: Mapped["Order | None"] = relationship(back_populates="confirmation", uselist=False)
 
 
+ORDER_STATUSES = (
+    "PLACED",
+    "ACCEPTED",
+    "PREPARING",
+    "OUT_FOR_DELIVERY",
+    "DELIVERED",
+    "CANCELLED",
+)
+
+
 class Order(TimestampMixin, Base):
     """Confirmed customer order bound 1:1 to a single-use OrderConfirmation."""
 
     __tablename__ = "orders"
     __table_args__ = (
         CheckConstraint(
-            "status IN ('confirmed', 'preparing', 'out_for_delivery', 'delivered', 'cancelled')",
+            "status IN ('PLACED', 'ACCEPTED', 'PREPARING', 'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED')",
             name="status_allowed",
         ),
         CheckConstraint("subtotal > 0", name="subtotal_positive"),
@@ -169,7 +179,14 @@ class Order(TimestampMixin, Base):
     )
     order_number: Mapped[str] = mapped_column(String(32), nullable=False, unique=True, index=True)
     status: Mapped[str] = mapped_column(
-        String(24), nullable=False, default="confirmed", server_default="confirmed", index=True
+        String(24), nullable=False, default="PLACED", server_default="PLACED", index=True
+    )
+    status_updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=utc_now,
+        server_default=func.now(),
+        index=True,
     )
     subtotal: Mapped[int] = mapped_column(Integer, nullable=False)
     delivery_fee: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
@@ -243,11 +260,11 @@ class OrderStatusHistory(Base):
     __table_args__ = (
         CheckConstraint(
             "previous_status IS NULL OR previous_status IN "
-            "('confirmed', 'preparing', 'out_for_delivery', 'delivered', 'cancelled')",
+            "('PLACED', 'ACCEPTED', 'PREPARING', 'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED')",
             name="previous_status_allowed",
         ),
         CheckConstraint(
-            "new_status IN ('confirmed', 'preparing', 'out_for_delivery', 'delivered', 'cancelled')",
+            "new_status IN ('PLACED', 'ACCEPTED', 'PREPARING', 'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED')",
             name="new_status_allowed",
         ),
         CheckConstraint(

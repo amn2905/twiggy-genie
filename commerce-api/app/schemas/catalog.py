@@ -1,4 +1,4 @@
-"""Catalog Pydantic v2 schemas for restaurants and dishes."""
+"""Catalog Pydantic v2 schemas for restaurants and dishes (Phase 1 + Phase 2 ETA)."""
 
 from __future__ import annotations
 
@@ -26,6 +26,9 @@ class RestaurantSummary(BaseModel):
     open_hours: str
     is_open: bool
     price_band: int
+    estimated_eta_minutes: int | None = None
+    distance_km: float | None = None
+    eta_basis: str | None = None
 
 
 class RestaurantDetail(RestaurantSummary):
@@ -51,6 +54,7 @@ class DishResponse(BaseModel):
     price: int
     prep_minutes: int
     rating: Decimal
+    is_available: bool = True
 
     @computed_field
     @property

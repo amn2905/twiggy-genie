@@ -2,7 +2,7 @@
 
 AI-powered food ordering platform built with **three independently runnable backend services** (`commerce-api`, `mcp-server`, `genie-agent`), a standalone **React + Vite** web application (`web`), and **PostgreSQL 18.6** (Docker locally, Neon-compatible in production).
 
-> **Project Status:** **Phase 1 complete and verified** (Docker PostgreSQL 18.6 healthy, Alembic migration `0001_initial_schema` applied, 120 restaurants and 3,000 dishes imported idempotently, all 5 API endpoints verified live, `18/18` pytest tests passed against isolated `twiggy_genie_test`). `mcp-server`, `genie-agent`, and `web` have not been started yet.
+> **Project Status:** **Phase 2 complete and verified** (`commerce-api` auth, profiles, JWT logout revocation, MCP bearer-token CRUD + internal resolver, `POST /api/eval/token`, central zero-trust guardrails, ETA-aware restaurant search, single-restaurant cart, checkout preview with independent dual approvals, atomic order placement, cancellation, and concurrency-safe order status simulator; Alembic `0002_phase2_auth_and_lifecycle (head)`; `32/32` pytest tests passing against isolated `twiggy_genie_test`). `mcp-server`, `genie-agent`, and `web` have not been started yet.
 
 ## Documentation
 
@@ -36,13 +36,18 @@ Set-Location commerce-api
 .\.venv\Scripts\python.exe -m pytest
 ```
 
-## Phase 1 Endpoints
+## Implemented Endpoints (`commerce-api`)
 
-- `GET /health`
-- `GET /api/health/database`
-- `GET /api/restaurants`
-- `GET /api/restaurants/{restaurant_id}`
-- `GET /api/restaurants/{restaurant_id}/menu`
+See [commerce-api/README.md](commerce-api/README.md) for full schemas, fee policy, error codes, and curl examples.
+
+- **Health:** `GET /health`, `GET /api/health/database`
+- **Auth & Tokens:** `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`, `POST/GET /api/auth/mcp-tokens`, `DELETE /api/auth/mcp-tokens/{token_id}`, internal `POST /internal/auth/resolve-mcp-token` (hidden from OpenAPI, requires `X-Internal-Service-Secret`)
+- **Evaluation Token:** `POST /api/eval/token` (exact `{"token": "..."}` response, fresh isolated user per call)
+- **Profile:** `GET /api/profile`, `PATCH /api/profile`
+- **Catalog & ETA Search:** `GET /api/restaurants`, `GET /api/restaurants/{restaurant_id}`, `GET /api/restaurants/{restaurant_id}/menu`
+- **Cart:** `GET /api/cart`, `POST /api/cart/items`, `PATCH /api/cart/items/{item_id}`, `DELETE /api/cart/items/{item_id}`, `DELETE /api/cart`
+- **Checkout & Dual Approvals:** `POST /api/checkout/preview`, `POST /api/checkout/confirmations/{confirmation_id}/approve-budget-override`, `POST /api/checkout/confirmations/{confirmation_id}/approve-high-value`, `POST /api/checkout/place-order`
+- **Orders:** `GET /api/orders`, `GET /api/orders/{order_id}`, `POST /api/orders/{order_id}/cancel` (`PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED` simulator; cancellable before `OUT_FOR_DELIVERY`)
 
 ## Locked Phase 0 Decisions
 

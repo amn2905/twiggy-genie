@@ -9,6 +9,8 @@ from typing import Annotated
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
+_ALLOWED_JWT_ALGORITHMS = frozenset({"HS256", "HS384", "HS512"})
+
 
 def normalize_database_url(url: str) -> str:
     """Normalize PostgreSQL URLs to SQLAlchemy's psycopg v3 dialect.
@@ -37,7 +39,7 @@ class Settings(BaseSettings):
     )
 
     app_name: str = "Twiggy Commerce API"
-    app_version: str = "0.1.0"
+    app_version: str = "0.2.0"
     app_env: str = Field(default="development", alias="APP_ENV")
     log_level: str = Field(default="INFO", alias="LOG_LEVEL")
 
@@ -57,15 +59,50 @@ class Settings(BaseSettings):
         alias="DATASET_PATH",
     )
 
-    high_value_order_threshold_inr: int = Field(
-        default=2000,
-        alias="HIGH_VALUE_ORDER_THRESHOLD_INR",
-        ge=1,
+    # Authentication & tokens
+    jwt_secret_key: str = Field(default="", alias="JWT_SECRET_KEY")
+    jwt_algorithm: str = Field(default="HS256", alias="JWT_ALGORITHM")
+    jwt_access_token_expire_minutes: int = Field(
+        default=60, alias="JWT_ACCESS_TOKEN_EXPIRE_MINUTES", ge=1, le=10080
     )
-    base_delivery_fee_inr: int = Field(
-        default=35,
-        alias="BASE_DELIVERY_FEE_INR",
-        ge=0,
+    mcp_token_default_expire_days: int = Field(
+        default=30, alias="MCP_TOKEN_DEFAULT_EXPIRE_DAYS", ge=1, le=365
+    )
+    eval_token_expire_hours: int = Field(
+        default=24, alias="EVAL_TOKEN_EXPIRE_HOURS", ge=1, le=168
+    )
+    internal_service_secret: str = Field(default="", alias="INTERNAL_SERVICE_SECRET")
+
+    # Checkout, fees & policy thresholds
+    confirmation_ttl_minutes: int = Field(
+        default=5, alias="CONFIRMATION_TTL_MINUTES", ge=1, le=60
+    )
+    high_value_order_threshold_inr: int = Field(
+        default=2000, alias="HIGH_VALUE_ORDER_THRESHOLD_INR", ge=1
+    )
+    base_delivery_fee_inr: int = Field(default=35, alias="BASE_DELIVERY_FEE_INR", ge=0)
+    service_fee_inr: int = Field(default=0, alias="SERVICE_FEE_INR", ge=0)
+
+    # Delivery ETA model
+    eta_avg_speed_kmh: float = Field(default=25.0, alias="ETA_AVG_SPEED_KMH", gt=1.0, le=120.0)
+    eta_fallback_travel_minutes: int = Field(
+        default=15, alias="ETA_FALLBACK_TRAVEL_MINUTES", ge=1, le=180
+    )
+
+    # Order status simulator (simulation timings, not real restaurant SLAs)
+    order_sim_enabled: bool = Field(default=True, alias="ORDER_SIM_ENABLED")
+    order_sim_poll_seconds: float = Field(default=5.0, alias="ORDER_SIM_POLL_SECONDS", gt=0.5, le=300.0)
+    order_sim_placed_to_accepted_seconds: int = Field(
+        default=15, alias="ORDER_SIM_PLACED_TO_ACCEPTED_SECONDS", ge=0, le=3600
+    )
+    order_sim_accepted_to_preparing_seconds: int = Field(
+        default=20, alias="ORDER_SIM_ACCEPTED_TO_PREPARING_SECONDS", ge=0, le=3600
+    )
+    order_sim_preparing_to_out_for_delivery_seconds: int = Field(
+        default=25, alias="ORDER_SIM_PREPARING_TO_OUT_FOR_DELIVERY_SECONDS", ge=0, le=3600
+    )
+    order_sim_out_for_delivery_to_delivered_seconds: int = Field(
+        default=30, alias="ORDER_SIM_OUT_FOR_DELIVERY_TO_DELIVERED_SECONDS", ge=0, le=3600
     )
 
     @field_validator("database_url")
@@ -75,6 +112,14 @@ class Settings(BaseSettings):
         if not normalized:
             raise ValueError("DATABASE_URL must not be empty.")
         return normalized
+
+    @field_validator("jwt_algorithm")
+    @classmethod
+    def _validate_jwt_algorithm(cls, value: str) -> str:
+        cleaned = value.strip().upper()
+        if cleaned not in _ALLOWED_JWT_ALGORITHMS:
+            raise ValueError(f"Unsupported JWT_ALGORITHM '{value}'.")
+        return cleaned
 
     @field_validator("cors_origins", mode="before")
     @classmethod

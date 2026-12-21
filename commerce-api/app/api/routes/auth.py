@@ -1,0 +1,132 @@
+"""User authentication and MCP bearer-token management routes."""
+
+from __future__ import annotations
+
+import uuid
+
+from fastapi import APIRouter, Depends, status
+from sqlalchemy.orm import Session
+
+from app.api.deps import (
+    JwtAuthContext,
+    get_current_jwt_context,
+    get_current_jwt_user,
+    get_db,
+)
+from app.core.config import Settings, get_settings
+from app.models.user import User
+from app.schemas.auth import (
+    AuthTokenResponse,
+    LoginRequest,
+    LogoutResponse,
+    McpTokenCreateRequest,
+    McpTokenIssuedResponse,
+    McpTokenMetadata,
+    RegisterRequest,
+    UserResponse,
+)
+from app.services.auth_service import (
+    authenticate_user,
+    issue_mcp_token,
+    list_mcp_tokens,
+    register_user,
+    revoke_jwt_token,
+    revoke_mcp_token,
+)
+
+router = APIRouter(prefix="/api/auth", tags=["auth"])
+
+
+@router.post("/register", response_model=AuthTokenResponse, status_code=status.HTTP_201_CREATED)
+def register(
+    payload: RegisterRequest,
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> AuthTokenResponse:
+    """Register a new user + dietary profile in one transaction and issue a JWT."""
+    user, access_token, expires_at = register_user(db, payload, settings)
+    return AuthTokenResponse(
+        access_token=access_token,
+        expires_at=expires_at,
+        user=UserResponse.model_validate(user),
+    )
+
+
+@router.post("/login", response_model=AuthTokenResponse, status_code=status.HTTP_200_OK)
+def login(
+    payload: LoginRequest,
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> AuthTokenResponse:
+    """Authenticate an existing user with Argon2id and return a JWT."""
+    user, access_token, expires_at = authenticate_user(db, payload, settings)
+    return AuthTokenResponse(
+        access_token=access_token,
+        expires_at=expires_at,
+        user=UserResponse.model_validate(user),
+    )
+
+
+@router.post("/logout", response_model=LogoutResponse, status_code=status.HTTP_200_OK)
+def logout(
+    ctx: JwtAuthContext = Depends(get_current_jwt_context),
+    db: Session = Depends(get_db),
+) -> LogoutResponse:
+    """Revoke the current JWT jti server-side so subsequent requests are rejected."""
+    revoked_at = revoke_jwt_token(
+        db,
+        user_id=ctx.user.id,
+        jti=ctx.jti,
+        expires_at=ctx.expires_at,
+    )
+    return LogoutResponse(revoked_at=revoked_at)
+
+
+@router.get("/me", response_model=UserResponse, status_code=status.HTTP_200_OK)
+def get_me(user: User = Depends(get_current_jwt_user)) -> UserResponse:
+    """Return the authenticated user's account and dietary profile."""
+    return UserResponse.model_validate(user)
+
+
+@router.post(
+    "/mcp-tokens",
+    response_model=McpTokenIssuedResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_mcp_token(
+    payload: McpTokenCreateRequest,
+    user: User = Depends(get_current_jwt_user),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> McpTokenIssuedResponse:
+    """Issue a scoped opaque MCP bearer token (raw secret returned ONCE)."""
+    raw_token, record = issue_mcp_token(db, user, payload, settings)
+    return McpTokenIssuedResponse(
+        token=raw_token,
+        metadata=McpTokenMetadata.model_validate(record),
+    )
+
+
+@router.get("/mcp-tokens", response_model=list[McpTokenMetadata], status_code=status.HTTP_200_OK)
+def get_mcp_tokens(
+    user: User = Depends(get_current_jwt_user),
+    db: Session = Depends(get_db),
+) -> list[McpTokenMetadata]:
+    """List non-secret metadata for the authenticated user's MCP bearer tokens."""
+    records = list_mcp_tokens(db, user.id)
+    return [McpTokenMetadata.model_validate(rec) for rec in records]
+
+
+@router.delete(
+    "/mcp-tokens/{token_id}",
+    response_model=McpTokenMetadata,
+    status_code=status.HTTP_200_OK,
+)
+def delete_mcp_token(
+    token_id: uuid.UUID,
+    user: User = Depends(get_current_jwt_user),
+    db: Session = Depends(get_db),
+) -> McpTokenMetadata:
+    """Revoke a user-owned MCP bearer token."""
+    record = revoke_mcp_token(db, user.id, token_id)
+    return McpTokenMetadata.model_validate(record)
