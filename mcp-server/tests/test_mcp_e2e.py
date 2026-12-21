@@ -15,7 +15,7 @@ from contextlib import asynccontextmanager
 import httpx
 import pytest
 from mcp import ClientSession
-from mcp.client.streamable_http import streamablehttp_client
+from mcp.client.streamable_http import streamable_http_client
 
 MCP_URL = os.getenv("E2E_MCP_URL")
 API_URL = os.getenv("E2E_COMMERCE_API_URL")
@@ -41,10 +41,11 @@ EXPECTED_TOOLS = {
 @asynccontextmanager
 async def mcp_session(token: str):
     headers = {"Authorization": f"Bearer {token}"}
-    async with streamablehttp_client(MCP_URL, headers=headers) as (read, write, _get_sid):
-        async with ClientSession(read, write) as session:
-            init_res = await session.initialize()
-            yield session, init_res
+    async with httpx.AsyncClient(headers=headers, timeout=20.0) as http_client:
+        async with streamable_http_client(MCP_URL, http_client=http_client) as (read, write, _get_sid):
+            async with ClientSession(read, write) as session:
+                init_res = await session.initialize()
+                yield session, init_res
 
 
 def _parse_tool_result(result) -> tuple[bool, dict]:
@@ -435,3 +436,105 @@ async def test_get_menu_preserves_unknown_metadata_and_blocks_unsafe_order() -> 
             )
             assert is_err
             assert nc_err["error"]["code"] == "ORDER_CANNOT_BE_CANCELLED"
+
+
+@pytest.mark.asyncio
+async def test_mcp_layer_approvals_and_cart_actions_endpoints() -> None:
+    """Verify authenticated non-tool /mcp/approvals/* and /mcp/cart-actions/* endpoints."""
+    base_mcp = MCP_URL.rsplit("/mcp", 1)[0]
+    token_a = await _create_eval_token("veg", [], "Bengaluru", 400)
+    token_b = await _create_eval_token("veg", [], "Bengaluru", 400)
+    headers_a = {"Authorization": f"Bearer {token_a}"}
+    headers_b = {"Authorization": f"Bearer {token_b}"}
+
+    async with httpx.AsyncClient(timeout=15.0) as client:
+        # Unauthenticated calls must be rejected with 401.
+        assert (await client.post(f"{base_mcp}/mcp/approvals/budget-override", json={"confirmation_id": "x"})).status_code == 401
+        assert (await client.post(f"{base_mcp}/mcp/approvals/high-value", json={"confirmation_id": "x"})).status_code == 401
+        assert (await client.patch(f"{base_mcp}/mcp/cart-actions/items/fake", json={"quantity": 2})).status_code == 401
+        assert (await client.delete(f"{base_mcp}/mcp/cart-actions/items/fake")).status_code == 401
+        assert (await client.delete(f"{base_mcp}/mcp/cart-actions")).status_code == 401
+
+        # Add D0001 (₹343), update qty to 7 via /mcp/cart-actions/items/{id} -> > ₹400 AND > ₹2,000.
+        async with mcp_session(token_a) as (session, _):
+            # tools/list remains strictly 8 tools.
+            tools_res = await session.list_tools()
+            assert {t.name for t in tools_res.tools} == EXPECTED_TOOLS
+            assert len(tools_res.tools) == 8
+
+            is_err, cart = _parse_tool_result(
+                await session.call_tool("add_to_cart", {"dish_id": "D0001", "quantity": 1})
+            )
+            assert not is_err
+            item_id = cart["items"][0]["cart_item_id"]
+
+            # Cross-user cart mutation blocked.
+            cross = await client.patch(
+                f"{base_mcp}/mcp/cart-actions/items/{item_id}",
+                headers=headers_b,
+                json={"quantity": 2},
+            )
+            assert cross.status_code == 404
+
+            # Invalid quantity rejected.
+            bad_qty = await client.patch(
+                f"{base_mcp}/mcp/cart-actions/items/{item_id}",
+                headers=headers_a,
+                json={"quantity": 0},
+            )
+            assert bad_qty.status_code == 422
+
+            # Valid update to 7 via MCP cart action.
+            upd = await client.patch(
+                f"{base_mcp}/mcp/cart-actions/items/{item_id}",
+                headers=headers_a,
+                json={"quantity": 7},
+            )
+            assert upd.status_code == 200
+            assert upd.json()["items"][0]["quantity"] == 7
+
+            # Preview requires both approvals.
+            is_err, prev = _parse_tool_result(await session.call_tool("preview_order", {}))
+            assert not is_err
+            conf_id = prev["confirmation_id"]
+            assert prev["requires_budget_override"] is True
+            assert prev["requires_high_value_confirm"] is True
+
+            # Cross-user approval rejected.
+            cross_app = await client.post(
+                f"{base_mcp}/mcp/approvals/budget-override",
+                headers=headers_b,
+                json={"confirmation_id": conf_id},
+            )
+            assert cross_app.status_code == 404
+
+            # Approve budget override via MCP layer -> still requires high-value.
+            ab = await client.post(
+                f"{base_mcp}/mcp/approvals/budget-override",
+                headers=headers_a,
+                json={"confirmation_id": conf_id},
+            )
+            assert ab.status_code == 200
+            assert ab.json()["budget_override_approved"] is True
+            assert ab.json()["ready_to_place"] is False
+
+            # Approve high-value via MCP layer -> ready to place.
+            ahv = await client.post(
+                f"{base_mcp}/mcp/approvals/high-value",
+                headers=headers_a,
+                json={"confirmation_id": conf_id},
+            )
+            assert ahv.status_code == 200
+            assert ahv.json()["high_value_approved"] is True
+            assert ahv.json()["ready_to_place"] is True
+
+            # Remove item & clear cart via MCP cart actions.
+            rm = await client.delete(
+                f"{base_mcp}/mcp/cart-actions/items/{item_id}",
+                headers=headers_a,
+            )
+            assert rm.status_code == 200
+            assert rm.json()["items"] == []
+
+            clr = await client.delete(f"{base_mcp}/mcp/cart-actions", headers=headers_a)
+            assert clr.status_code == 200

@@ -1,0 +1,87 @@
+"""Structured JSON logging with strict secret and confirmation-ID redaction."""
+
+from __future__ import annotations
+
+import json
+import logging
+import re
+import sys
+from contextvars import ContextVar
+from datetime import datetime, timezone
+from typing import Any
+
+request_id_ctx: ContextVar[str | None] = ContextVar("genie_request_id", default=None)
+
+_REDACTED_KEYS = frozenset(
+    {
+        "authorization",
+        "token",
+        "access_token",
+        "raw_token",
+        "mcp_token",
+        "jwt",
+        "password",
+        "api_key",
+        "genie_llm_api_key",
+        "llm_api_key",
+        "internal_service_secret",
+        "encryption_key",
+        "genie_encryption_key",
+        "confirmation_id",
+        "encrypted_confirmation_id",
+        "cookie",
+        "set-cookie",
+        "secret",
+    }
+)
+_SECRET_VALUE_RE = re.compile(r"(tg_mcp_[A-Za-z0-9_-]+|tg_conf_[A-Za-z0-9_-]+|sk-[A-Za-z0-9_-]{16,})")
+
+
+def scrub_text(text: str) -> str:
+    """Scrub accidental token/key/confirmation literals from logged or surfaced strings."""
+    return _SECRET_VALUE_RE.sub("[REDACTED]", text)
+
+
+def _redact(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {
+            k: "[REDACTED]" if str(k).lower() in _REDACTED_KEYS else _redact(v)
+            for k, v in value.items()
+        }
+    if isinstance(value, list):
+        return [_redact(item) for item in value]
+    if isinstance(value, str):
+        return scrub_text(value)
+    return value
+
+
+class JsonFormatter(logging.Formatter):
+    def format(self, record: logging.LogRecord) -> str:
+        payload: dict[str, Any] = {
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "level": record.levelname,
+            "logger": record.name,
+            "message": scrub_text(record.getMessage()),
+        }
+        req_id = request_id_ctx.get()
+        if req_id:
+            payload["request_id"] = req_id
+
+        extra_fields = getattr(record, "extra_fields", None)
+        if isinstance(extra_fields, dict):
+            payload.update(_redact(extra_fields))
+
+        if record.exc_info:
+            payload["exception"] = scrub_text(self.formatException(record.exc_info))
+        return json.dumps(payload, default=str, ensure_ascii=True)
+
+
+def configure_logging(level: str = "INFO") -> None:
+    root = logging.getLogger()
+    root.setLevel(getattr(logging, level.upper(), logging.INFO))
+    handler = logging.StreamHandler(sys.stdout)
+    handler.setFormatter(JsonFormatter())
+    root.handlers.clear()
+    root.addHandler(handler)
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    logging.getLogger("httpcore").setLevel(logging.WARNING)

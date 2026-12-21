@@ -2,16 +2,16 @@
 
 AI-powered food ordering platform built with **three independently runnable backend services** (`commerce-api`, `mcp-server`, `genie-agent`), a standalone **React + Vite** web application (`web`), and **PostgreSQL 18.6** (Docker locally, Neon-compatible in production).
 
-> **Current Status:** `postgres`, `commerce-api`, and `mcp-server` are implemented and verified (`32/32` Commerce API tests and `7/7` MCP unit + live Streamable HTTP E2E tests passing against isolated `twiggy_genie_test`). `genie-agent` and `web` have not been started yet.
+> **Current Status:** `postgres`, `commerce-api`, `mcp-server`, and `genie-agent` are implemented and verified (`32/32` Commerce API tests, `8/8` MCP unit + live Streamable HTTP E2E tests, and `10 passed, 1 skipped` Genie Agent unit + live MCP E2E tests against isolated `twiggy_genie_test`; live LLM smoke test skips honestly until a real API key is configured in `.env`). `web` (React frontend) has not been started yet.
 
 ## Services Overview
 
 | Service | Port | Tech Stack | Status | Responsibility |
 | --- | --- | --- | --- | --- |
-| `postgres` | `5432` | PostgreSQL `18.6` (Docker) / Neon (Prod) | Running & healthy | Authoritative relational database (12 tables via Alembic) |
+| `postgres` | `5432` | PostgreSQL `18.6` (Docker) / Neon (Prod) | Running & healthy | Authoritative relational DB (`public`: 12 Commerce tables; `genie`: 4 Agent tables) |
 | `commerce-api` | `8000` | Python 3.12, FastAPI, SQLAlchemy 2.0, Alembic, Argon2id | Running & healthy | Auth, profiles, MCP/eval tokens, catalog, ETA search, guardrails, cart, checkout, approvals, orders, status simulator |
-| `mcp-server` | `8001` | Official MCP Python SDK (`1.30.0`), Starlette, Streamable HTTP | Running & healthy | Remote `/mcp` endpoint exposing exact 8 typed tools with Bearer-token auth (zero direct DB access) |
-| `genie-agent` | `8002` | FastAPI, OpenAI-compatible LLM adapter, MCP Python client | Planned | Streaming AI assistant consuming the same `/mcp` tools as external MCP clients |
+| `mcp-server` | `8001` | Official MCP Python SDK (`1.30.0`), Starlette, Streamable HTTP | Running & healthy | Remote `/mcp` endpoint (exact 8 typed tools) + authenticated non-tool `/mcp/approvals/*` & `/mcp/cart-actions/*` routes |
+| `genie-agent` | `8002` | FastAPI, OpenAI-compatible LLM adapter, MCP Python client, Fernet | Running & healthy | SSE streaming AI ordering agent, conversation persistence (`genie` schema), short-lived MCP token bridge, deterministic confirmation gate |
 | `web` | `5173` | React, Vite, TypeScript, Tailwind CSS, shadcn/ui | Planned | Standalone web app for browsing, cart, dual approvals, Genie chat, and live tracking |
 
 ## Documentation
@@ -19,6 +19,7 @@ AI-powered food ordering platform built with **three independently runnable back
 - [ARCHITECTURE.md](ARCHITECTURE.md) — Service boundaries, security model, dual approval workflow, order lifecycle, and repository layout
 - [commerce-api/README.md](commerce-api/README.md) — Commerce API endpoints, migrations, fee policy, error codes, and curl examples
 - [mcp-server/README.md](mcp-server/README.md) — Remote Streamable HTTP MCP server (`/mcp`), 8 tools, and client configurations
+- [genie-agent/README.md](genie-agent/README.md) — Genie AI agent API, SSE events, Fernet encryption, ephemeral token bridge, and LLM configuration
 - [docs/MCP_INTEGRATION.md](docs/MCP_INTEGRATION.md) — MCP authentication flow, approval security, canonical error codes, and quickstart
 - [docs/DATASET_SCHEMA.md](docs/DATASET_SCHEMA.md) — Verified analysis of `twiggy_genie_v1` (120 restaurants, 3,000 dishes, 40 intents, 8 prompt injections, 9 closed restaurants)
 - [docs/DATABASE_DESIGN.md](docs/DATABASE_DESIGN.md) — PostgreSQL schema (12 tables including `mcp_tokens` and `revoked_tokens`), constraints, indexes, and ER diagram
@@ -32,13 +33,14 @@ Ensure **Docker Desktop** is running, and place the extracted official dataset u
 ```powershell
 # 1. Create local environment file (never commit .env)
 Copy-Item .env.example .env
-# Populate POSTGRES_PASSWORD, JWT_SECRET_KEY, and INTERNAL_SERVICE_SECRET in .env
+# Populate POSTGRES_PASSWORD, JWT_SECRET_KEY, INTERNAL_SERVICE_SECRET, and GENIE_ENCRYPTION_KEY (Fernet key) in .env
 
-# 2. Build and start PostgreSQL 18.6, Commerce API, and MCP Server
-docker compose up -d --build postgres commerce-api mcp-server
+# 2. Build and start PostgreSQL 18.6, Commerce API, MCP Server, and Genie Agent
+docker compose up -d --build postgres commerce-api mcp-server genie-agent
 
-# 3. Run Alembic database migrations (head: 0002_phase2_auth_and_lifecycle)
+# 3. Run Alembic database migrations (separate version tables for public and genie schemas)
 docker compose exec commerce-api python -m alembic upgrade head
+docker compose exec genie-agent python -m alembic upgrade head
 
 # 4. Seed the official dataset (idempotent: 120 restaurants, 3,000 dishes)
 docker compose exec commerce-api python -m app.scripts.seed_dataset
@@ -48,6 +50,8 @@ curl http://localhost:8000/health
 curl http://localhost:8000/api/health/database
 curl http://localhost:8001/health
 curl http://localhost:8001/ready
+curl http://localhost:8002/health
+curl http://localhost:8002/health/ready
 ```
 
 ## Implemented Commerce API Endpoints (`http://localhost:8000`)
@@ -108,21 +112,33 @@ Registered users can also log in via `POST /api/auth/login` and mint revocable t
 
 > For remote deployments (e.g., Render), set `MCP_ALLOWED_HOSTS=<your-mcp-hostname>` so DNS rebinding protection accepts the public `Host` header.
 
+## Genie Agent API (`http://localhost:8002`)
+
+See [genie-agent/README.md](genie-agent/README.md) for architecture details, SSE events, and live LLM configuration.
+
+- **Health:** `GET /health`, `GET /health/ready`
+- **Streaming Chat (Bearer JWT):** `POST /api/genie/chat/stream` (Server-Sent Events emitting `conversation.created`, `message.started`, `message.delta`, `agent.status`, `tool.started`, `tool.completed`, `tool.failed`, `clarification.required`, `order.preview`, `approval.required`, `order.confirmation.required`, `order.placed`, `order.cancelled`, `error`, `message.completed`)
+- **Conversations (Bearer JWT, user-scoped):** `GET /api/genie/conversations`, `GET /api/genie/conversations/{conversation_id}`, `PATCH /api/genie/conversations/{conversation_id}`, `DELETE /api/genie/conversations/{conversation_id}`
+- **Security Bridge:** Short-lived per-request MCP bearer tokens (`expires_in_minutes=10`) are kept strictly in RAM and revoked immediately on exit; pending `confirmation_id` values are encrypted at rest with **Fernet** in `genie.pending_order_actions` and never sent to the LLM, SSE stream, or logs.
+- **Deterministic Confirmation Gate:** Direct LLM `place_order` calls are blocked; budget overrides and `> ₹2,000` approvals execute only via authenticated non-tool MCP endpoints (`/mcp/approvals/budget-override`, `/mcp/approvals/high-value`) and final `place_order` executes only after explicit confirmation.
+
 ## Key Security & Architecture Decisions
 
 - **Password Hashing:** **Argon2id** via `argon2-cffi`.
-- **Token Security:** Short-lived JWTs with database-backed `jti` revocation on logout; opaque `tg_mcp_*` bearer tokens and `tg_conf_*` confirmation IDs stored **only as SHA-256 hashes**.
+- **Token Security:** Short-lived JWTs with database-backed `jti` revocation on logout; opaque `tg_mcp_*` bearer tokens and `tg_conf_*` confirmation IDs stored **only as SHA-256 hashes** in `public` tables (and Fernet-encrypted at rest in `genie.pending_order_actions`).
+- **Log Redaction:** Structured JSON logging + `uvicorn.access` filter across all three services scrub `tg_mcp_*`, `tg_conf_*`, and `sk-*` literals and redact sensitive keys (`Authorization`, cookies, passwords, confirmation IDs, API keys).
 - **Zero-Trust Backend Guardrails:** Dietary (`veg`, `jain`, `eggetarian`, `nonveg`), allergen, unknown-metadata (`SQL NULL` and non-array JSONB conservatively rejected), closed-restaurant, unavailable-dish, and server-authoritative pricing checks run exclusively in `commerce-api`.
 - **Independent Dual Approvals:** Saved `default_budget` overrides and high-value orders (`> ₹2,000`) require **separate** explicit server-recorded approvals bound to the exact `confirmation_id` and `quoted_total`. LLM-supplied approval booleans are ignored.
-- **Prompt-Injection Defense:** Restaurant descriptions are isolated as untrusted data (`untrusted_description` in MCP outputs) and never interpreted as instructions.
-- **LLM Provider Design (Upcoming `genie-agent`):** Provider-independent adapter defaulting to OpenAI-compatible HTTP (`LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`), extensible to native Gemini and Anthropic adapters.
+- **Prompt-Injection Defense:** Restaurant descriptions are isolated as untrusted data (`untrusted_description` in MCP outputs and `<untrusted_tool_data>` framing in Genie LLM context) and never interpreted as instructions.
+- **LLM Provider Design (`genie-agent`):** Provider-independent adapter defaulting to OpenAI-compatible HTTP (`GENIE_LLM_BASE_URL` / `LLM_BASE_URL`, `GENIE_LLM_API_KEY` / `LLM_API_KEY`, `GENIE_LLM_MODEL` / `LLM_MODEL`), extensible to native Gemini and Anthropic adapters.
 
 ## Automated Tests
 
 Tests run inside the Linux Docker containers against the isolated `twiggy_genie_test` database and never mutate `twiggy_genie`:
 
-- **Commerce API (`32 passed`):** auth, JWT revocation, profiles, MCP/eval tokens, guardrails, ETA search, cart, checkout security, dual approvals, concurrent replay protection, order cancellation, simulator lifecycle, migrations, importer idempotency, and catalog APIs.
-- **MCP Server (`7 passed`):** exact 8 tools & zero forbidden args, canonical error mapping, secret redaction, `/health` & `/ready`, `401` auth rejections (missing/invalid/expired/revoked), and live Streamable HTTP E2E flows across all 8 tools using the official MCP Python SDK client.
+- **Commerce API (`32 passed`):** auth, JWT revocation, profiles, MCP/eval tokens (including `expires_in_minutes`), guardrails, ETA search, cart, checkout security, dual approvals, concurrent replay protection, order cancellation, simulator lifecycle, migrations, importer idempotency, and catalog APIs.
+- **MCP Server (`8 passed`):** exact 8 tools & zero forbidden args, canonical error mapping, secret redaction, `/health` & `/ready`, `401` auth rejections (missing/invalid/expired/revoked), live Streamable HTTP E2E flows across all 8 tools, and authenticated non-tool `/mcp/approvals/*` & `/mcp/cart-actions/*` routes.
+- **Genie Agent (`10 passed, 1 skipped`):** Fernet encryption/fail-closed checks, intent parser (including ETA vs budget disambiguation), clarifying planner, deterministic confirmation gate, prompt-injection framing & log scrubbing, read-only retry vs zero `place_order` retry, OpenAI-compatible SSE streaming/errors (`httpx.MockTransport`), rate/concurrency limiter, verified-cost calculation, and full live E2E over real Streamable HTTP MCP (auth/IDOR, ephemeral token revocation, multi-turn cart edits, dual independent approvals, blocked direct LLM `place_order`, expired & out-of-band invalidated previews, and provider error recovery). `tests/test_llm_live.py` skips cleanly when no live LLM API key is configured.
 
 ```powershell
 # Run Commerce API tests against isolated twiggy_genie_test
@@ -144,7 +160,7 @@ docker compose run --rm --no-deps `
 
 | Tool | Detected on Host | Notes |
 | --- | --- | --- |
-| Docker | `29.9.3` | Primary local runtime for PostgreSQL `18.6`, `commerce-api`, and `mcp-server` (`python:3.12-slim` containers) |
+| Docker | `29.9.3` | Primary local runtime for PostgreSQL `18.6`, `commerce-api`, `mcp-server`, and `genie-agent` (`python:3.12-slim` containers) |
 | Node.js / npm | `v20.20.0` / `11.11.1` | Sufficient for `web/`; MCP Inspector v2 (`@latest`) requires Node `>=22.23.4` |
 | Python | `3.14.7` | Host `.venv` hits Windows Application Control on some native wheels; Docker avoids this cleanly |
 | Git | `2.55.0.windows.5` | Connected to public repo `origin` |

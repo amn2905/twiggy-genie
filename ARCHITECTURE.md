@@ -1,14 +1,14 @@
 # Twiggy Genie — Architecture
 
-> **Status:** `commerce-api` and `mcp-server` (official MCP Python SDK `1.30.0`, Streamable HTTP at `/mcp`, exact 8 tools) are implemented and verified (`32/32` Commerce API tests + `7/7` MCP unit/E2E tests passing against isolated `twiggy_genie_test`). `genie-agent` and `web` have not been started yet.
+> **Status:** `commerce-api`, `mcp-server` (official MCP Python SDK `1.30.0`, Streamable HTTP at `/mcp`, exact 8 tools + non-tool `/mcp/approvals/*` & `/mcp/cart-actions/*`), and `genie-agent` (SSE streaming AI agent, `genie` schema, Fernet confirmation encryption, ephemeral MCP token bridge, deterministic confirmation gate) are implemented and verified (`32/32` Commerce API, `8/8` MCP server, and `10 passed, 1 skipped` Genie Agent tests against isolated `twiggy_genie_test`). `web` (React frontend) has not been started yet.
 
 ## 1. System Overview
 
 Twiggy Genie is an AI-powered food ordering platform composed of **three independently runnable backend services** and **one standalone React frontend** inside a single monorepo:
 
-1. **`commerce-api`** — Authoritative FastAPI backend owning PostgreSQL, Alembic migrations, dataset seeding, authentication, user safety profiles, catalog search, cart state, policy enforcement, approval tracking, order lifecycle, and order status simulation.
-2. **`mcp-server`** — Official MCP Python SDK server exposing **exactly eight** typed tools over **Streamable HTTP** at `/mcp`, authenticated via user-scoped Bearer tokens. It has **zero direct database access** and delegates every call over HTTP to `commerce-api`.
-3. **`genie-agent`** — FastAPI SSE streaming AI agent service using a configurable, provider-independent LLM adapter (OpenAI-compatible default) with native tool-calling. It connects to `mcp-server` through an **actual official MCP Python client**, using the exact same tools exposed to external MCP clients (Claude Desktop, Cursor, etc.).
+1. **`commerce-api`** — Authoritative FastAPI backend owning PostgreSQL `public` schema, Alembic migrations, dataset seeding, authentication, user safety profiles, catalog search, cart state, policy enforcement, approval tracking, order lifecycle, and order status simulation.
+2. **`mcp-server`** — Official MCP Python SDK server exposing **exactly eight** typed tools over **Streamable HTTP** at `/mcp`, plus authenticated non-tool routes (`/mcp/approvals/*`, `/mcp/cart-actions/*`) so `tools/list` stays strictly at 8 tools. It has **zero direct database access** and delegates every call over HTTP to `commerce-api`.
+3. **`genie-agent`** — FastAPI SSE streaming AI agent service using a configurable, provider-independent LLM adapter (OpenAI-compatible default) with native streaming tool-calling. It persists conversations in a dedicated **`genie` PostgreSQL schema** (`alembic_version_genie`), exchanges the user's JWT for a short-lived in-memory MCP bearer token (revoked in `finally:`), encrypts pending confirmation IDs at rest with **Fernet**, enforces a deterministic backend confirmation gate, and connects to `mcp-server` through the **official MCP Python SDK client**.
 4. **`web`** — React + Vite + TypeScript + Tailwind CSS + shadcn/ui + Lucide icons single-page application.
 
 ```mermaid
@@ -28,8 +28,8 @@ flowchart LR
 | Service | Owns | Must Never Do | Local Port (Target) | Prod Target |
 | --- | --- | --- | --- | --- |
 | `commerce-api` | PostgreSQL schema, migrations, seeding, Argon2id password auth, JWT issuance, revocable MCP token management, policy engine, budget override & >₹2,000 approval records, cart/order/confirmation state, ETA calculation, status simulator | Call an LLM directly; trust client- or LLM-computed prices, totals, or override flags | `8000` | Render Web Service + Neon PostgreSQL |
-| `mcp-server` | `/mcp` Streamable HTTP endpoint, Bearer-token validation (delegated or introspected against `commerce-api`), exact 8 typed MCP tool schemas, structured error formatting | Connect directly to PostgreSQL; duplicate dietary/allergen/budget rules; expose extra tools beyond the 8 required | `8001` | Render Web Service |
-| `genie-agent` | SSE streaming `/chat` API, conversation state (in-memory or API-backed), provider-independent LLM adapter, MCP client session management, prompt-injection-safe data framing, structured UI event cards (tool trace, order preview, approval prompts) | Bypass `/mcp` to call `commerce-api` ordering endpoints or DB directly; auto-confirm orders or forge approval flags | `8002` | Render Web Service |
+| `mcp-server` | `/mcp` Streamable HTTP endpoint, Bearer-token validation (delegated via `/internal/auth/resolve-mcp-token`), exact 8 typed MCP tool schemas, authenticated non-tool `/mcp/approvals/*` & `/mcp/cart-actions/*` routes, URL-encoded path forwarding, structured error formatting & secret-scrubbing logs | Connect directly to PostgreSQL; duplicate dietary/allergen/budget rules; expose extra tools beyond the 8 required | `8001` | Render Web Service |
+| `genie-agent` | SSE streaming `/api/genie/chat/stream` (15 event types), conversation CRUD (`/api/genie/conversations*`), dedicated `genie` DB schema (`conversations`, `conversation_messages`, `conversation_tool_events`, `pending_order_actions` with Fernet-encrypted confirmation IDs), provider-independent LLM adapter, short-lived RAM-only MCP token bridge, deterministic confirmation gate, `<untrusted_tool_data>` framing | Bypass `/mcp` to call `commerce-api` ordering endpoints or `public` DB tables directly; auto-confirm orders or forge approval flags; send raw `confirmation_id` to LLM/SSE/logs | `8002` | Render Web Service |
 | `web` | Auth UI, profile & allergen settings, MCP PAT manager, restaurant/menu browser, cart, preview & explicit confirmation UI (including independent budget override & >₹2,000 step-up controls), Genie streaming chat, live order tracking | Compute authoritative totals or bypass backend validation; store passwords or raw MCP tokens permanently after creation | `5173` | Vercel Static SPA |
 
 ### Exact 8 MCP Tools (`/mcp`)
@@ -206,14 +206,23 @@ Twiggy Genie/
 ├── genie-agent/                 # Component 3 (backend): Streaming AI agent + MCP client
 │   ├── Dockerfile
 │   ├── requirements.txt
+│   ├── alembic.ini
+│   ├── pytest.ini
+│   ├── README.md
+│   ├── migrations/
+│   │   ├── env.py               # Dedicated `genie` schema (`alembic_version_genie`)
+│   │   └── versions/g001_genie_initial.py
 │   ├── app/
-│   │   ├── main.py              # SSE streaming chat API
-│   │   ├── config.py
-│   │   ├── llm/                 # LLMProvider interface + openai_compatible adapter
-│   │   ├── mcp_client.py        # Official MCP Python client connecting to /mcp
-│   │   ├── agent.py             # Tool-calling loop, prompt framing, event streaming
-│   │   └── prompts.py           # System prompt with untrusted-data boundaries
-│   └── tests/
+│   │   ├── main.py              # FastAPI app + RequestContextMiddleware + lifespan
+│   │   ├── config.py            # GENIE_* / LLM_* env config
+│   │   ├── api/                 # deps, health, chat (/stream), conversations CRUD
+│   │   ├── agent/               # orchestrator, confirmation_gate, intent_parser, planner, safety, state_machine, prompts
+│   │   ├── conversations/       # SQLAlchemy models, Fernet crypto, repo, service (PreferenceMemoryStore ABC)
+│   │   ├── llm/                 # LLMProvider ABC + openai_compatible adapter + factory
+│   │   ├── mcp/                 # ephemeral token_bridge, official SDK Streamable HTTP client, registry, executor
+│   │   ├── observability/       # JSON logging with secret scrubbing + UserRequestLimiter + verified cost estimator
+│   │   └── streaming/           # 15 structured SSE event types + formatter
+│   └── tests/                   # Unit + live MCP Streamable HTTP E2E + skippable live LLM test
 ├── web/                         # Component 3 (frontend): React + Vite + TS + shadcn/ui
 │   ├── package.json
 │   ├── vite.config.ts

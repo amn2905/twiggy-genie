@@ -1,0 +1,148 @@
+"""Environment-driven settings for Genie Agent API."""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from typing import Annotated
+
+from pydantic import AliasChoices, Field, field_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+
+def normalize_database_url(url: str) -> str:
+    cleaned = url.strip()
+    if cleaned.startswith("postgres://"):
+        return "postgresql+psycopg://" + cleaned[len("postgres://") :]
+    if cleaned.startswith("postgresql://"):
+        return "postgresql+psycopg://" + cleaned[len("postgresql://") :]
+    if cleaned.startswith("postgresql+psycopg2://"):
+        return "postgresql+psycopg://" + cleaned[len("postgresql+psycopg2://") :]
+    return cleaned
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=(".env", "../.env"),
+        env_file_encoding="utf-8",
+        extra="ignore",
+        case_sensitive=False,
+    )
+
+    service_name: str = "Genie Agent API"
+    service_version: str = "0.1.0"
+    app_env: str = Field(default="development", alias="APP_ENV")
+    log_level: str = Field(default="INFO", alias="LOG_LEVEL")
+
+    # Agent-owned persistence (dedicated PostgreSQL schema `genie`, Neon-compatible).
+    database_url: str = Field(
+        validation_alias=AliasChoices("GENIE_DATABASE_URL", "DATABASE_URL"),
+    )
+    db_schema: str = Field(default="genie", alias="GENIE_DB_SCHEMA")
+    db_pool_size: int = Field(default=5, alias="GENIE_DB_POOL_SIZE", ge=1, le=50)
+    db_max_overflow: int = Field(default=10, alias="GENIE_DB_MAX_OVERFLOW", ge=0, le=50)
+
+    # Authenticated encryption key (Fernet base64 URL-safe 32-byte key) for confirmation IDs at rest.
+    encryption_key: str = Field(default="", alias="GENIE_ENCRYPTION_KEY")
+
+    # Downstream services
+    commerce_api_base_url: str = Field(
+        default="http://localhost:8000", alias="COMMERCE_API_BASE_URL"
+    )
+    mcp_server_url: str = Field(default="http://localhost:8001/mcp", alias="MCP_SERVER_URL")
+    http_timeout_seconds: float = Field(default=20.0, alias="GENIE_HTTP_TIMEOUT_SECONDS", gt=1.0)
+    mcp_token_ttl_minutes: int = Field(
+        default=10, alias="GENIE_MCP_TOKEN_TTL_MINUTES", ge=1, le=60
+    )
+
+    # LLM configuration (provider-independent; OpenAI-compatible default)
+    llm_provider: str = Field(
+        default="openai_compatible",
+        validation_alias=AliasChoices("GENIE_LLM_PROVIDER", "LLM_PROVIDER"),
+    )
+    llm_api_key: str = Field(
+        default="",
+        validation_alias=AliasChoices("GENIE_LLM_API_KEY", "LLM_API_KEY"),
+    )
+    llm_base_url: str = Field(
+        default="https://api.openai.com/v1",
+        validation_alias=AliasChoices("GENIE_LLM_BASE_URL", "LLM_BASE_URL"),
+    )
+    llm_model: str = Field(
+        default="gpt-4o-mini",
+        validation_alias=AliasChoices("GENIE_LLM_MODEL", "LLM_MODEL"),
+    )
+    llm_temperature: float = Field(
+        default=0.2,
+        validation_alias=AliasChoices("GENIE_LLM_TEMPERATURE", "LLM_TEMPERATURE"),
+        ge=0.0,
+        le=2.0,
+    )
+    llm_max_tokens: int = Field(
+        default=1500,
+        validation_alias=AliasChoices("GENIE_LLM_MAX_TOKENS", "LLM_MAX_TOKENS"),
+        ge=64,
+        le=8192,
+    )
+    llm_timeout_seconds: float = Field(
+        default=60.0,
+        validation_alias=AliasChoices("GENIE_LLM_TIMEOUT", "LLM_TIMEOUT_SECONDS"),
+        gt=1.0,
+    )
+    # Optional verified pricing per 1M tokens (leave None to never fabricate cost).
+    llm_input_cost_per_1m: float | None = Field(default=None, alias="GENIE_LLM_INPUT_COST_PER_1M")
+    llm_output_cost_per_1m: float | None = Field(default=None, alias="GENIE_LLM_OUTPUT_COST_PER_1M")
+
+    # Execution safety limits
+    max_message_length: int = Field(default=2000, alias="GENIE_MAX_MESSAGE_LENGTH", ge=50, le=10000)
+    max_history_messages: int = Field(default=20, alias="GENIE_MAX_HISTORY_MESSAGES", ge=2, le=100)
+    max_tool_calls_per_turn: int = Field(default=10, alias="GENIE_MAX_TOOL_CALLS_PER_TURN", ge=1, le=25)
+    max_agent_iterations: int = Field(default=8, alias="GENIE_MAX_AGENT_ITERATIONS", ge=1, le=15)
+    tool_timeout_seconds: float = Field(default=15.0, alias="GENIE_TOOL_TIMEOUT_SECONDS", gt=1.0)
+    max_concurrent_requests_per_user: int = Field(
+        default=3, alias="GENIE_MAX_CONCURRENT_PER_USER", ge=1, le=20
+    )
+    rate_limit_requests_per_minute: int = Field(
+        default=30, alias="GENIE_RATE_LIMIT_PER_MINUTE", ge=1, le=600
+    )
+
+    cors_origins: Annotated[list[str], NoDecode] = Field(
+        default_factory=lambda: ["http://localhost:5173"],
+        validation_alias=AliasChoices("GENIE_CORS_ORIGINS", "CORS_ORIGINS"),
+    )
+
+    @property
+    def mcp_base_url(self) -> str:
+        """Root URL of mcp-server (strips trailing /mcp path)."""
+        url = self.mcp_server_url.rstrip("/")
+        if url.endswith("/mcp"):
+            return url[:-4]
+        return url
+
+    @property
+    def llm_configured(self) -> bool:
+        key = self.llm_api_key.strip()
+        return bool(key) and "replace_with" not in key.lower()
+
+    @field_validator("database_url")
+    @classmethod
+    def _norm_db(cls, value: str) -> str:
+        return normalize_database_url(value)
+
+    @field_validator("commerce_api_base_url", "llm_base_url")
+    @classmethod
+    def _strip_slash(cls, value: str) -> str:
+        return value.strip().rstrip("/")
+
+    @field_validator("cors_origins", mode="before")
+    @classmethod
+    def _parse_cors(cls, value: object) -> list[str]:
+        if isinstance(value, str):
+            return [item.strip() for item in value.split(",") if item.strip()]
+        if isinstance(value, list):
+            return [str(item).strip() for item in value if str(item).strip()]
+        return []
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    return Settings()

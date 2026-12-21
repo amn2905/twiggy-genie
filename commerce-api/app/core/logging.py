@@ -4,12 +4,33 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import sys
 from contextvars import ContextVar
 from datetime import datetime, timezone
 from typing import Any
 
 request_id_ctx: ContextVar[str | None] = ContextVar("request_id", default=None)
+
+_SECRET_VALUE_RE = re.compile(r"(tg_mcp_[A-Za-z0-9_-]+|tg_conf_[A-Za-z0-9_-]+|sk-[A-Za-z0-9_-]{16,})")
+
+
+def scrub_text(text: str) -> str:
+    return _SECRET_VALUE_RE.sub("[REDACTED]", text)
+
+
+class _SecretScrubFilter(logging.Filter):
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.msg, str):
+            record.msg = scrub_text(record.msg)
+        if record.args:
+            if isinstance(record.args, tuple):
+                record.args = tuple(scrub_text(a) if isinstance(a, str) else a for a in record.args)
+            elif isinstance(record.args, dict):
+                record.args = {
+                    k: scrub_text(v) if isinstance(v, str) else v for k, v in record.args.items()
+                }
+        return True
 
 _REDACTED_KEYS = frozenset(
     {
@@ -41,6 +62,8 @@ def _redact(value: Any) -> Any:
         }
     if isinstance(value, list):
         return [_redact(item) for item in value]
+    if isinstance(value, str):
+        return scrub_text(value)
     return value
 
 
@@ -52,7 +75,7 @@ class JsonLogFormatter(logging.Formatter):
             "timestamp": datetime.now(timezone.utc).isoformat(),
             "level": record.levelname,
             "logger": record.name,
-            "message": record.getMessage(),
+            "message": scrub_text(record.getMessage()),
         }
         req_id = request_id_ctx.get()
         if req_id:
@@ -63,7 +86,7 @@ class JsonLogFormatter(logging.Formatter):
             payload.update(_redact(extra_fields))
 
         if record.exc_info:
-            payload["exception"] = self.formatException(record.exc_info)
+            payload["exception"] = scrub_text(self.formatException(record.exc_info))
 
         return json.dumps(payload, default=str, ensure_ascii=True)
 
@@ -78,3 +101,7 @@ def configure_logging(level: str = "INFO") -> None:
 
     root.handlers.clear()
     root.addHandler(handler)
+    scrub_filter = _SecretScrubFilter()
+    logging.getLogger("uvicorn.access").addFilter(scrub_filter)
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    logging.getLogger("httpcore").setLevel(logging.WARNING)

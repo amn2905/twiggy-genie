@@ -208,7 +208,11 @@ def issue_mcp_token(
 ) -> tuple[str, McpToken]:
     """Generate and persist a hashed MCP bearer token; returns raw secret ONCE."""
     raw_token, token_prefix, token_hash = generate_mcp_token()
-    expires_days = payload.expires_in_days or settings.mcp_token_default_expire_days
+    if payload.expires_in_minutes is not None:
+        expires_at = _utc_now() + timedelta(minutes=payload.expires_in_minutes)
+    else:
+        expires_days = payload.expires_in_days or settings.mcp_token_default_expire_days
+        expires_at = _utc_now() + timedelta(days=expires_days)
     scopes = list(dict.fromkeys(payload.scopes)) or ["mcp:read", "mcp:order"]
 
     record = McpToken(
@@ -217,7 +221,7 @@ def issue_mcp_token(
         token_prefix=token_prefix,
         token_hash=token_hash,
         scopes=scopes,
-        expires_at=_utc_now() + timedelta(days=expires_days),
+        expires_at=expires_at,
     )
     session.add(record)
     session.commit()

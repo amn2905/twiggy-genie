@@ -90,5 +90,42 @@ services:
       retries: 6
       start_period: 10s
 
+  genie-agent:
+    build:
+      context: ./genie-agent
+      dockerfile: Dockerfile
+    container_name: twiggy-genie-agent
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      commerce-api:
+        condition: service_healthy
+      mcp-server:
+        condition: service_healthy
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      GENIE_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-twiggy}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-twiggy_genie}
+      GENIE_ENCRYPTION_KEY: ${GENIE_ENCRYPTION_KEY:?Set GENIE_ENCRYPTION_KEY in .env}
+      COMMERCE_API_BASE_URL: http://commerce-api:8000
+      MCP_SERVER_URL: http://mcp-server:8001/mcp
+      GENIE_LLM_PROVIDER: ${GENIE_LLM_PROVIDER:-${LLM_PROVIDER:-openai_compatible}}
+      GENIE_LLM_BASE_URL: ${GENIE_LLM_BASE_URL:-${LLM_BASE_URL:-https://api.openai.com/v1}}
+      GENIE_LLM_API_KEY: ${GENIE_LLM_API_KEY:-${LLM_API_KEY:-}}
+      GENIE_LLM_MODEL: ${GENIE_LLM_MODEL:-${LLM_MODEL:-gpt-4o-mini}}
+      GENIE_LLM_TEMPERATURE: ${GENIE_LLM_TEMPERATURE:-0.2}
+      GENIE_LLM_MAX_TOKENS: ${GENIE_LLM_MAX_TOKENS:-1500}
+      GENIE_LLM_TIMEOUT: ${GENIE_LLM_TIMEOUT:-60}
+      GENIE_CORS_ORIGINS: ${GENIE_CORS_ORIGINS:-http://localhost:5173}
+    ports:
+      - "${GENIE_AGENT_PORT:-8002}:8002"
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8002/health', timeout=3)\""]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+
 volumes:
   twiggy_pgdata:

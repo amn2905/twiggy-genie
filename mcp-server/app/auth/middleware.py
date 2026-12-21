@@ -18,7 +18,7 @@ from app.auth.token_resolver import (
     set_current_principal,
 )
 from app.config import Settings
-from app.logging.setup import request_id_ctx
+from app.logging.setup import request_id_ctx, scrub_text
 
 logger = logging.getLogger(__name__)
 _SAFE_REQ_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
@@ -128,7 +128,7 @@ class McpAuthAndRequestMiddleware:
                 extra={
                     "extra_fields": {
                         "method": method,
-                        "path": path,
+                        "path": scrub_text(path),
                         "status_code": status_holder["status"],
                         "duration_ms": duration_ms,
                     }

@@ -11,7 +11,7 @@ from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoin
 from starlette.requests import Request
 from starlette.responses import Response
 
-from app.core.logging import request_id_ctx
+from app.core.logging import request_id_ctx, scrub_text
 
 logger = logging.getLogger(__name__)
 _SAFE_REQ_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
@@ -38,7 +38,7 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
                 "extra_fields": {
                     "request_id": req_id,
                     "method": request.method,
-                    "path": request.url.path,
+                    "path": scrub_text(request.url.path),
                     "status_code": response.status_code,
                     "duration_ms": duration_ms,
                 }

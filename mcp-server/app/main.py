@@ -12,6 +12,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Mount, Route
 
+from app.actions import build_action_routes
 from app.auth.middleware import McpAuthAndRequestMiddleware
 from app.config import Settings, get_settings
 from app.logging.setup import configure_logging
@@ -80,6 +81,8 @@ def create_app(settings: Settings | None = None) -> Starlette:
         routes=[
             Route("/health", endpoint=health, methods=["GET"]),
             Route("/ready", endpoint=ready, methods=["GET"]),
+            # Non-tool MCP-layer endpoints (keep `tools/list` strictly at 8 tools).
+            *build_action_routes(lambda: commerce_client),
             # Mounted at "/" with streamable_http_path="/mcp" so POST /mcp avoids 307 redirect.
             Mount("/", app=mcp_asgi_app),
         ],

@@ -140,6 +140,7 @@ class McpTokenCreateRequest(BaseModel):
 
     label: str = Field(min_length=1, max_length=100)
     expires_in_days: int | None = Field(default=None, ge=1, le=365)
+    expires_in_minutes: int | None = Field(default=None, ge=1, le=1440)
     scopes: list[Literal["mcp:read", "mcp:order"]] = Field(
         default_factory=lambda: ["mcp:read", "mcp:order"]
     )

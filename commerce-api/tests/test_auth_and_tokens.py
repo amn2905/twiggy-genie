@@ -254,6 +254,19 @@ def test_mcp_token_lifecycle_and_internal_resolver(
     assert after_exp.status_code == 401
     assert after_exp.json()["error"]["code"] == "TOKEN_EXPIRED"
 
+    # Short-lived expires_in_minutes support (used by Genie ephemeral MCP bridge).
+    before_short = datetime.now(timezone.utc)
+    short_issued = api_client.post(
+        "/api/auth/mcp-tokens",
+        headers=h1,
+        json={"label": "genie-ephemeral-test", "expires_in_minutes": 10},
+    )
+    assert short_issued.status_code == 201
+    short_row = db_session.get(McpToken, uuid.UUID(short_issued.json()["metadata"]["id"]))
+    assert short_row is not None
+    ttl_seconds = (short_row.expires_at - before_short).total_seconds()
+    assert 540 <= ttl_seconds <= 660
+
 
 def test_eval_token_contract_fresh_users_and_validation(
     api_client: TestClient, db_session: Session
