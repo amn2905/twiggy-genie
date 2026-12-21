@@ -222,6 +222,7 @@ def get_restaurant_menu(
     *,
     veg_type: str | None = None,
     jain_friendly: bool | None = None,
+    diet: str | None = None,
     max_price: int | None = None,
     min_spice: int | None = None,
     max_spice: int | None = None,
@@ -244,6 +245,8 @@ def get_restaurant_menu(
         stmt = stmt.where(Dish.veg_type == veg_type.strip().lower())
     if jain_friendly is not None:
         stmt = stmt.where(Dish.jain_friendly.is_(jain_friendly))
+    if diet is not None:
+        stmt = stmt.where(_diet_dish_predicate(diet))
     if max_price is not None:
         stmt = stmt.where(Dish.price <= max_price)
     if min_spice is not None:

@@ -1,6 +1,6 @@
 # Twiggy Genie — Architecture
 
-> **Status:** Phase 2 complete and verified (`commerce-api` running on Docker PostgreSQL 18.6, migration `0002_phase2_auth_and_lifecycle (head)`, `32/32` pytest tests passing). Phase 3+ (`mcp-server`, `genie-agent`, `web`) not started yet.
+> **Status:** `commerce-api` and `mcp-server` (official MCP Python SDK `1.30.0`, Streamable HTTP at `/mcp`, exact 8 tools) are implemented and verified (`32/32` Commerce API tests + `7/7` MCP unit/E2E tests passing against isolated `twiggy_genie_test`). `genie-agent` and `web` have not been started yet.
 
 ## 1. System Overview
 
@@ -191,14 +191,18 @@ Twiggy Genie/
 ├── mcp-server/                  # Component 2: Official MCP Python SDK server (/mcp)
 │   ├── Dockerfile
 │   ├── requirements.txt
+│   ├── pytest.ini
+│   ├── README.md
 │   ├── app/
-│   │   ├── main.py              # Starlette/FastAPI + Streamable HTTP mounted at /mcp
+│   │   ├── main.py              # Starlette + /health + /ready + Streamable HTTP at /mcp
+│   │   ├── server.py            # FastMCP (stateless_http=True, DNS rebinding protection)
 │   │   ├── config.py
-│   │   ├── auth.py              # Bearer token verification via commerce-api
-│   │   ├── client.py            # Async HTTP client to commerce-api
-│   │   ├── schemas.py           # Typed Pydantic I/O schemas for the 8 tools
-│   │   └── tools.py             # Exact 8 MCP tool definitions
-│   └── tests/
+│   │   ├── auth/                # Bearer middleware + ContextVar + Commerce API token resolver
+│   │   ├── services/            # Async CommerceApiClient + canonical error translator
+│   │   ├── schemas/             # Strongly typed Pydantic v2 schemas for the 8 tools
+│   │   ├── tools/               # Exact 8 MCP tool modules
+│   │   └── logging/             # Structured JSON logging with secret redaction
+│   └── tests/                   # Unit + live Streamable HTTP MCP client E2E tests
 ├── genie-agent/                 # Component 3 (backend): Streaming AI agent + MCP client
 │   ├── Dockerfile
 │   ├── requirements.txt

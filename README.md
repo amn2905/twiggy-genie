@@ -2,12 +2,14 @@
 
 AI-powered food ordering platform built with **three independently runnable backend services** (`commerce-api`, `mcp-server`, `genie-agent`), a standalone **React + Vite** web application (`web`), and **PostgreSQL 18.6** (Docker locally, Neon-compatible in production).
 
-> **Project Status:** **Phase 2 complete and verified** (`commerce-api` auth, profiles, JWT logout revocation, MCP bearer-token CRUD + internal resolver, `POST /api/eval/token`, central zero-trust guardrails, ETA-aware restaurant search, single-restaurant cart, checkout preview with independent dual approvals, atomic order placement, cancellation, and concurrency-safe order status simulator; Alembic `0002_phase2_auth_and_lifecycle (head)`; `32/32` pytest tests passing against isolated `twiggy_genie_test`). `mcp-server`, `genie-agent`, and `web` have not been started yet.
+> **Project Status:** **`commerce-api` and `mcp-server` are implemented and verified** (PostgreSQL `18.6`, Alembic `0002_phase2_auth_and_lifecycle (head)`, `commerce-api` `32/32` pytest passing, `mcp-server` official MCP SDK `1.30.0` Streamable HTTP at `/mcp` exposing exactly 8 tools with `7/7` unit + live E2E MCP client tests passing against isolated `twiggy_genie_test`). `genie-agent` and `web` have not been started yet.
 
 ## Documentation
 
 - [ARCHITECTURE.md](ARCHITECTURE.md) — Service boundaries, security model, dual approval policy, LLM adapter, integration risks, and directory structure
 - [commerce-api/README.md](commerce-api/README.md) — Backend setup, endpoints, seeding options, and Neon compatibility
+- [mcp-server/README.md](mcp-server/README.md) — Remote Streamable HTTP MCP server (`/mcp`), 8 tools, and external client configs
+- [docs/MCP_INTEGRATION.md](docs/MCP_INTEGRATION.md) — MCP authentication flow, approval security, error codes, and tool examples
 - [docs/DATASET_SCHEMA.md](docs/DATASET_SCHEMA.md) — Verified analysis of `twiggy_genie_v1.zip` (120 restaurants, 3,000 dishes, 40 intents, 8 embedded prompt injections, 9 closed restaurants)
 - [docs/DATABASE_DESIGN.md](docs/DATABASE_DESIGN.md) — PostgreSQL schema (10 core tables + `mcp_tokens`), constraints, indexes, and ER diagram
 - [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) — Phase-by-phase build and verification plan (Phases 1–6)
