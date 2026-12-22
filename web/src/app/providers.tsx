@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "sonner";
 import { useAuthStore } from "@/stores/authStore";
 import { authApi } from "@/lib/api/auth";
+import { ApiClientError } from "@/lib/api/client";
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -33,8 +34,9 @@ function SessionHydrator({ children }: { children: ReactNode }) {
       .then((user) => {
         if (!cancelled) setUser(user);
       })
-      .catch(() => {
-        if (!cancelled) {
+      .catch((err) => {
+        // Only wipe session on an authoritative 401 from the backend; never on aborted navigations.
+        if (!cancelled && err instanceof ApiClientError && err.status === 401) {
           clearSession();
           queryClient.clear();
         }

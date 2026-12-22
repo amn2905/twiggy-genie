@@ -1,0 +1,147 @@
+name: twiggy-genie-eval
+
+services:
+  eval-postgres:
+    image: postgres:18.6
+    container_name: twiggy-eval-postgres
+    environment:
+      POSTGRES_USER: ${EVAL_POSTGRES_USER:-twiggy_eval}
+      POSTGRES_PASSWORD: ${EVAL_POSTGRES_PASSWORD:-eval_only_local_pass_2026}
+      POSTGRES_DB: ${EVAL_POSTGRES_DB:-twiggy_genie_eval}
+    ports:
+      - "${EVAL_POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - twiggy_eval_pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-twiggy_eval} -d $${POSTGRES_DB:-twiggy_genie_eval}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  eval-commerce-api:
+    build:
+      context: ./commerce-api
+      dockerfile: Dockerfile
+    container_name: twiggy-eval-commerce-api
+    depends_on:
+      eval-postgres:
+        condition: service_healthy
+    environment:
+      APP_ENV: evaluation
+      LOG_LEVEL: ${EVAL_LOG_LEVEL:-INFO}
+      DATABASE_URL: postgresql+psycopg://${EVAL_POSTGRES_USER:-twiggy_eval}:${EVAL_POSTGRES_PASSWORD:-eval_only_local_pass_2026}@eval-postgres:5432/${EVAL_POSTGRES_DB:-twiggy_genie_eval}
+      CORS_ORIGINS: http://localhost:5174,http://127.0.0.1:5174
+      DATASET_PATH: /data/raw/twiggy_genie_v1
+      JWT_SECRET_KEY: ${EVAL_JWT_SECRET_KEY:-eval_only_jwt_secret_key_at_least_32_bytes_2026}
+      JWT_ALGORITHM: HS256
+      JWT_ACCESS_TOKEN_EXPIRE_MINUTES: 60
+      MCP_TOKEN_DEFAULT_EXPIRE_DAYS: 7
+      EVAL_TOKEN_EXPIRE_HOURS: 24
+      INTERNAL_SERVICE_SECRET: ${EVAL_INTERNAL_SERVICE_SECRET:-eval_only_internal_service_secret_2026_isolated}
+      CONFIRMATION_TTL_MINUTES: 5
+      HIGH_VALUE_ORDER_THRESHOLD_INR: 2000
+      BASE_DELIVERY_FEE_INR: 35
+      SERVICE_FEE_INR: 0
+      ETA_AVG_SPEED_KMH: 25
+      ETA_FALLBACK_TRAVEL_MINUTES: 15
+      ORDER_SIM_ENABLED: "false"
+    ports:
+      - "${EVAL_COMMERCE_API_PORT:-8100}:8000"
+    volumes:
+      - ./data:/data:ro
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
+  eval-mcp-server:
+    build:
+      context: ./mcp-server
+      dockerfile: Dockerfile
+    container_name: twiggy-eval-mcp-server
+    depends_on:
+      eval-commerce-api:
+        condition: service_healthy
+    environment:
+      APP_ENV: evaluation
+      LOG_LEVEL: ${EVAL_LOG_LEVEL:-INFO}
+      COMMERCE_API_BASE_URL: http://eval-commerce-api:8000
+      INTERNAL_SERVICE_SECRET: ${EVAL_INTERNAL_SERVICE_SECRET:-eval_only_internal_service_secret_2026_isolated}
+      MCP_REQUEST_TIMEOUT_SECONDS: 15
+      MCP_CORS_ORIGINS: http://localhost:5174,http://127.0.0.1:5174
+      MCP_ALLOWED_HOSTS: localhost:*,127.0.0.1:*,[::1]:*,eval-mcp-server:*
+      MCP_ENABLE_DNS_REBINDING_PROTECTION: "true"
+    ports:
+      - "${EVAL_MCP_SERVER_PORT:-8101}:8001"
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=3)\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
+  eval-genie-agent:
+    build:
+      context: ./genie-agent
+      dockerfile: Dockerfile
+    container_name: twiggy-eval-genie-agent
+    depends_on:
+      eval-postgres:
+        condition: service_healthy
+      eval-commerce-api:
+        condition: service_healthy
+      eval-mcp-server:
+        condition: service_healthy
+    environment:
+      APP_ENV: evaluation
+      LOG_LEVEL: ${EVAL_LOG_LEVEL:-INFO}
+      GENIE_DATABASE_URL: postgresql+psycopg://${EVAL_POSTGRES_USER:-twiggy_eval}:${EVAL_POSTGRES_PASSWORD:-eval_only_local_pass_2026}@eval-postgres:5432/${EVAL_POSTGRES_DB:-twiggy_genie_eval}
+      GENIE_ENCRYPTION_KEY: ${EVAL_GENIE_ENCRYPTION_KEY:-ZXZhbC1vbmx5LWZlcm5ldC1rZXktMzItYnl0ZXMtMjY=}
+      COMMERCE_API_BASE_URL: http://eval-commerce-api:8000
+      MCP_SERVER_URL: http://eval-mcp-server:8001/mcp
+      GENIE_LLM_PROVIDER: ${GENIE_LLM_PROVIDER:-${LLM_PROVIDER:-openai_compatible}}
+      GENIE_LLM_BASE_URL: ${GENIE_LLM_BASE_URL:-${LLM_BASE_URL:-https://api.openai.com/v1}}
+      GENIE_LLM_API_KEY: ${GENIE_LLM_API_KEY:-${LLM_API_KEY:-}}
+      GENIE_LLM_MODEL: ${GENIE_LLM_MODEL:-${LLM_MODEL:-gpt-4o-mini}}
+      GENIE_LLM_TEMPERATURE: ${GENIE_LLM_TEMPERATURE:-0.2}
+      GENIE_LLM_MAX_TOKENS: ${GENIE_LLM_MAX_TOKENS:-1500}
+      GENIE_LLM_TIMEOUT: ${GENIE_LLM_TIMEOUT:-60}
+      GENIE_CORS_ORIGINS: http://localhost:5174,http://127.0.0.1:5174
+      GENIE_RATE_LIMIT_PER_MINUTE: 200
+      GENIE_MAX_CONCURRENT_PER_USER: 10
+    ports:
+      - "${EVAL_GENIE_AGENT_PORT:-8102}:8002"
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8002/health', timeout=3)\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
+  eval-web:
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+      args:
+        VITE_COMMERCE_API_URL: http://localhost:8100
+        VITE_GENIE_AGENT_URL: http://localhost:8102
+    container_name: twiggy-eval-web
+    depends_on:
+      eval-commerce-api:
+        condition: service_healthy
+      eval-genie-agent:
+        condition: service_healthy
+    ports:
+      - "${EVAL_WEB_PORT:-5174}:80"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/healthz || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
+volumes:
+  twiggy_eval_pgdata:
