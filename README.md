@@ -2,7 +2,7 @@
 
 AI-powered food ordering platform built with **three independently runnable backend services** (`commerce-api`, `mcp-server`, `genie-agent`), a standalone **React + Vite** web application (`web`), and **PostgreSQL 18.6** (Docker locally, Neon-compatible in production).
 
-> **Current Status:** `postgres`, `commerce-api`, `mcp-server`, and `genie-agent` are implemented and verified (`32/32` Commerce API tests, `8/8` MCP unit + live Streamable HTTP E2E tests, and `10 passed, 1 skipped` Genie Agent unit + live MCP E2E tests against isolated `twiggy_genie_test`; live LLM smoke test skips honestly until a real API key is configured in `.env`). `web` (React frontend) has not been started yet.
+> **Current Status:** All four application components (`postgres`, `commerce-api`, `mcp-server`, `genie-agent`, and `web`) are implemented (`32/32` Commerce API tests, `8/8` MCP server tests, `10 passed, 1 skipped` Genie Agent tests, and `11/11` frontend Vitest tests passing). Live LLM provider verification remains pending until a real `GENIE_LLM_API_KEY` is configured in `.env`.
 
 ## Services Overview
 
@@ -12,7 +12,7 @@ AI-powered food ordering platform built with **three independently runnable back
 | `commerce-api` | `8000` | Python 3.12, FastAPI, SQLAlchemy 2.0, Alembic, Argon2id | Running & healthy | Auth, profiles, MCP/eval tokens, catalog, ETA search, guardrails, cart, checkout, approvals, orders, status simulator |
 | `mcp-server` | `8001` | Official MCP Python SDK (`1.30.0`), Starlette, Streamable HTTP | Running & healthy | Remote `/mcp` endpoint (exact 8 typed tools) + authenticated non-tool `/mcp/approvals/*` & `/mcp/cart-actions/*` routes |
 | `genie-agent` | `8002` | FastAPI, OpenAI-compatible LLM adapter, MCP Python client, Fernet | Running & healthy | SSE streaming AI ordering agent, conversation persistence (`genie` schema), short-lived MCP token bridge, deterministic confirmation gate |
-| `web` | `5173` | React, Vite, TypeScript, Tailwind CSS, shadcn/ui | Planned | Standalone web app for browsing, cart, dual approvals, Genie chat, and live tracking |
+| `web` | `5173` | React 18, Vite 6, TypeScript, Tailwind CSS, TanStack Query, Zustand, Nginx | Running & healthy | Standalone web app for Genie streaming chat, live cart, restaurant/menu discovery, dual approvals, tracking, and profile/settings |
 
 ## Documentation
 
@@ -20,6 +20,7 @@ AI-powered food ordering platform built with **three independently runnable back
 - [commerce-api/README.md](commerce-api/README.md) — Commerce API endpoints, migrations, fee policy, error codes, and curl examples
 - [mcp-server/README.md](mcp-server/README.md) — Remote Streamable HTTP MCP server (`/mcp`), 8 tools, and client configurations
 - [genie-agent/README.md](genie-agent/README.md) — Genie AI agent API, SSE events, Fernet encryption, ephemeral token bridge, and LLM configuration
+- [web/README.md](web/README.md) — React frontend setup, `sessionStorage` JWT strategy, Fetch SSE streaming, build, and test commands
 - [docs/MCP_INTEGRATION.md](docs/MCP_INTEGRATION.md) — MCP authentication flow, approval security, canonical error codes, and quickstart
 - [docs/DATASET_SCHEMA.md](docs/DATASET_SCHEMA.md) — Verified analysis of `twiggy_genie_v1` (120 restaurants, 3,000 dishes, 40 intents, 8 prompt injections, 9 closed restaurants)
 - [docs/DATABASE_DESIGN.md](docs/DATABASE_DESIGN.md) — PostgreSQL schema (12 tables including `mcp_tokens` and `revoked_tokens`), constraints, indexes, and ER diagram
@@ -35,8 +36,8 @@ Ensure **Docker Desktop** is running, and place the extracted official dataset u
 Copy-Item .env.example .env
 # Populate POSTGRES_PASSWORD, JWT_SECRET_KEY, INTERNAL_SERVICE_SECRET, and GENIE_ENCRYPTION_KEY (Fernet key) in .env
 
-# 2. Build and start PostgreSQL 18.6, Commerce API, MCP Server, and Genie Agent
-docker compose up -d --build postgres commerce-api mcp-server genie-agent
+# 2. Build and start PostgreSQL 18.6, Commerce API, MCP Server, Genie Agent, and Web App
+docker compose up -d --build postgres commerce-api mcp-server genie-agent web
 
 # 3. Run Alembic database migrations (separate version tables for public and genie schemas)
 docker compose exec commerce-api python -m alembic upgrade head
@@ -52,6 +53,7 @@ curl http://localhost:8001/health
 curl http://localhost:8001/ready
 curl http://localhost:8002/health
 curl http://localhost:8002/health/ready
+curl http://localhost:5173/healthz
 ```
 
 ## Implemented Commerce API Endpoints (`http://localhost:8000`)
@@ -139,6 +141,7 @@ Tests run inside the Linux Docker containers against the isolated `twiggy_genie_
 - **Commerce API (`32 passed`):** auth, JWT revocation, profiles, MCP/eval tokens (including `expires_in_minutes`), guardrails, ETA search, cart, checkout security, dual approvals, concurrent replay protection, order cancellation, simulator lifecycle, migrations, importer idempotency, and catalog APIs.
 - **MCP Server (`8 passed`):** exact 8 tools & zero forbidden args, canonical error mapping, secret redaction, `/health` & `/ready`, `401` auth rejections (missing/invalid/expired/revoked), live Streamable HTTP E2E flows across all 8 tools, and authenticated non-tool `/mcp/approvals/*` & `/mcp/cart-actions/*` routes.
 - **Genie Agent (`10 passed, 1 skipped`):** Fernet encryption/fail-closed checks, intent parser (including ETA vs budget disambiguation), clarifying planner, deterministic confirmation gate, prompt-injection framing & log scrubbing, read-only retry vs zero `place_order` retry, OpenAI-compatible SSE streaming/errors (`httpx.MockTransport`), rate/concurrency limiter, verified-cost calculation, and full live E2E over real Streamable HTTP MCP (auth/IDOR, ephemeral token revocation, multi-turn cart edits, dual independent approvals, blocked direct LLM `place_order`, expired & out-of-band invalidated previews, and provider error recovery). `tests/test_llm_live.py` skips cleanly when no live LLM API key is configured.
+- **Web Frontend (`11 passed` Vitest):** Fetch SSE stream parser (all 15 events, partial chunks, CRLF, malformed JSON), protected routes & `sessionStorage`-only auth handling, `OrderPreviewCard` dual independent approval gating & stale-cart protection, collapsible `ToolExecutionTrace`, and static architectural security checks (no direct `/mcp`/`:8001`, no direct `place-order`, no leaked secrets).
 
 ```powershell
 # Run Commerce API tests against isolated twiggy_genie_test

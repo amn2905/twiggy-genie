@@ -1,0 +1,135 @@
+import { env } from "@/lib/env";
+import { useAuthStore } from "@/stores/authStore";
+import { SSEStreamParser } from "@/lib/sse/parser";
+import type { ParsedSSEEvent } from "@/lib/sse/events";
+import type {
+  ChatStreamRequest,
+  ConversationDetail,
+  ConversationSummary,
+  GenieHealthResponse,
+} from "@/types/api";
+import { ApiClientError, apiRequest, extractErrorPayload } from "./client";
+
+export const genieApi = {
+  health: () =>
+    apiRequest<GenieHealthResponse>(env.genieAgentUrl, "/health", {
+      auth: false,
+      timeoutMs: 8_000,
+    }),
+
+  listConversations: () =>
+    apiRequest<ConversationSummary[]>(env.genieAgentUrl, "/api/genie/conversations", {
+      method: "GET",
+      auth: true,
+    }),
+
+  getConversation: (conversationId: string) =>
+    apiRequest<ConversationDetail>(
+      env.genieAgentUrl,
+      `/api/genie/conversations/${encodeURIComponent(conversationId)}`,
+      {
+        method: "GET",
+        auth: true,
+      },
+    ),
+
+  renameConversation: (conversationId: string, title: string) =>
+    apiRequest<ConversationSummary>(
+      env.genieAgentUrl,
+      `/api/genie/conversations/${encodeURIComponent(conversationId)}`,
+      {
+        method: "PATCH",
+        body: { title },
+        auth: true,
+      },
+    ),
+
+  deleteConversation: (conversationId: string) =>
+    apiRequest<void>(
+      env.genieAgentUrl,
+      `/api/genie/conversations/${encodeURIComponent(conversationId)}`,
+      {
+        method: "DELETE",
+        auth: true,
+      },
+    ),
+
+  /**
+   * Streams SSE events from POST /api/genie/chat/stream using Fetch API
+   * (supports Authorization: Bearer JWT header, unlike EventSource).
+   */
+  async streamChat(
+    payload: ChatStreamRequest,
+    opts: {
+      signal?: AbortSignal;
+      onEvent: (event: ParsedSSEEvent) => void;
+    },
+  ): Promise<void> {
+    const auth = useAuthStore.getState();
+    if (!auth.token || !auth.isAuthenticated()) {
+      auth.clearSession();
+      throw new ApiClientError("Your session has expired. Please sign in again.", {
+        status: 401,
+        code: "TOKEN_EXPIRED",
+      });
+    }
+
+    const resp = await fetch(`${env.genieAgentUrl}/api/genie/chat/stream`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "text/event-stream",
+        Authorization: `Bearer ${auth.token}`,
+      },
+      body: JSON.stringify(payload),
+      signal: opts.signal,
+    });
+
+    if (!resp.ok) {
+      const ct = resp.headers.get("content-type") || "";
+      const body = ct.includes("application/json") ? await resp.json() : await resp.text();
+      const err = extractErrorPayload(body, resp.status);
+      if (resp.status === 401) {
+        useAuthStore.getState().clearSession();
+      }
+      throw new ApiClientError(err.message, {
+        status: resp.status,
+        code: err.code,
+        requestId: err.request_id,
+      });
+    }
+
+    if (!resp.body) {
+      throw new ApiClientError("Streaming response body was empty.", {
+        status: 502,
+        code: "EMPTY_STREAM",
+      });
+    }
+
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder("utf-8");
+    const parser = new SSEStreamParser();
+
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const text = decoder.decode(value, { stream: true });
+        for (const evt of parser.push(text)) {
+          opts.onEvent(evt);
+        }
+      }
+      const trailing = decoder.decode();
+      if (trailing) {
+        for (const evt of parser.push(trailing)) {
+          opts.onEvent(evt);
+        }
+      }
+      for (const evt of parser.finish()) {
+        opts.onEvent(evt);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+  },
+};

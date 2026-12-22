@@ -1,0 +1,337 @@
+export type DietType = "veg" | "nonveg" | "jain" | "eggetarian";
+
+export interface ApiErrorDetail {
+  code: string;
+  message: string;
+  request_id?: string | null;
+  details?: unknown;
+}
+
+export interface PaginationMeta {
+  page: number;
+  page_size: number;
+  total_items: number;
+  total_pages: number;
+}
+
+export interface PaginatedResponse<T> {
+  items: T[];
+  pagination: PaginationMeta;
+}
+
+export interface ProfileResponse {
+  phone: string | null;
+  default_address: string | null;
+  city: string | null;
+  lat: number | null;
+  lng: number | null;
+  diet: DietType;
+  allergens: string[];
+  default_budget: number | null;
+  updated_at: string;
+}
+
+export interface UserResponse {
+  id: string;
+  name: string;
+  email: string;
+  is_active: boolean;
+  created_at: string;
+  profile: ProfileResponse;
+}
+
+export interface AuthTokenResponse {
+  access_token: string;
+  token_type: "bearer";
+  expires_at: string;
+  user: UserResponse;
+}
+
+export interface RegisterRequest {
+  name: string;
+  email: string;
+  password: string;
+  phone?: string | null;
+  city?: string | null;
+  delivery_address?: string | null;
+  diet: DietType;
+  allergens: string[];
+  default_budget?: number | null;
+}
+
+export interface LoginRequest {
+  email: string;
+  password: string;
+}
+
+export interface ProfileUpdateRequest {
+  name?: string | null;
+  phone?: string | null;
+  default_address?: string | null;
+  city?: string | null;
+  lat?: number | null;
+  lng?: number | null;
+  diet?: DietType | null;
+  allergens?: string[] | null;
+  default_budget?: number | null;
+}
+
+export interface McpTokenMetadata {
+  id: string;
+  label: string;
+  token_prefix: string;
+  scopes: string[];
+  expires_at: string;
+  revoked_at: string | null;
+  last_used_at: string | null;
+  created_at: string;
+}
+
+export interface McpTokenIssuedResponse {
+  token: string;
+  metadata: McpTokenMetadata;
+}
+
+export interface RestaurantSummary {
+  id: string;
+  name: string;
+  city: string;
+  cuisine: string;
+  description: string | null;
+  lat: number;
+  lng: number;
+  rating: number | string;
+  open_hours: string;
+  is_open: boolean;
+  price_band: number;
+  estimated_eta_minutes: number | null;
+  distance_km: number | null;
+  eta_basis: string | null;
+}
+
+export interface RestaurantDetail extends RestaurantSummary {
+  created_at: string;
+  updated_at: string;
+  dish_count: number;
+}
+
+export interface DishResponse {
+  id: string;
+  restaurant_id: string;
+  name: string;
+  veg_type: "veg" | "egg" | "nonveg" | null;
+  jain_friendly: boolean | null;
+  spice_level: number | null;
+  allergens: string[] | null;
+  price: number;
+  prep_minutes: number;
+  rating: number | string;
+  is_available: boolean;
+  is_allergen_data_known: boolean;
+  is_diet_data_known: boolean;
+}
+
+export interface MenuResponse {
+  restaurant: RestaurantSummary;
+  items: DishResponse[];
+  pagination: PaginationMeta;
+}
+
+export interface RestaurantFilters {
+  city?: string;
+  cuisine?: string;
+  search?: string;
+  is_open?: boolean;
+  price_band?: number;
+  min_rating?: number;
+  veg_available?: boolean;
+  jain_available?: boolean;
+  max_dish_price?: number;
+  max_eta_minutes?: number;
+  diet?: DietType;
+  page?: number;
+  page_size?: number;
+}
+
+export interface CartItemResponse {
+  id: string;
+  dish_id: string;
+  dish_name: string;
+  veg_type: string | null;
+  jain_friendly: boolean | null;
+  allergens: string[] | null;
+  is_allergen_data_known: boolean;
+  is_diet_data_known: boolean;
+  is_available: boolean;
+  quantity: number;
+  unit_price: number;
+  line_total: number;
+}
+
+export interface PriceBreakdown {
+  subtotal: number;
+  delivery_fee: number;
+  service_fee: number;
+  total_amount: number;
+  currency: string;
+}
+
+export interface CartResponse {
+  id: string | null;
+  status: string;
+  restaurant: RestaurantSummary | null;
+  items: CartItemResponse[];
+  pricing: PriceBreakdown;
+  estimated_eta_minutes: number | null;
+  eta_basis: string | null;
+  saved_default_budget: number | null;
+  requires_budget_override: boolean;
+  budget_excess_inr: number;
+  requires_high_value_confirm: boolean;
+  updated_at: string | null;
+}
+
+export type OrderStatus =
+  | "PLACED"
+  | "ACCEPTED"
+  | "PREPARING"
+  | "OUT_FOR_DELIVERY"
+  | "DELIVERED"
+  | "CANCELLED";
+
+export interface OrderItemResponse {
+  id: string;
+  dish_id: string;
+  dish_name_snapshot: string;
+  veg_type_snapshot: string | null;
+  jain_friendly_snapshot: boolean | null;
+  allergens_snapshot: string[] | null;
+  quantity: number;
+  unit_price: number;
+  total_price: number;
+}
+
+export interface OrderStatusHistoryResponse {
+  id: string;
+  previous_status: string | null;
+  new_status: string;
+  actor: string;
+  changed_at: string;
+  description: string | null;
+}
+
+export interface OrderSummaryResponse {
+  id: string;
+  order_number: string;
+  restaurant_id: string;
+  restaurant_name: string;
+  status: OrderStatus;
+  subtotal: number;
+  delivery_fee: number;
+  service_fee: number;
+  total_amount: number;
+  delivery_address: string;
+  eta_minutes: number | null;
+  estimated_delivery_time: string | null;
+  budget_override_used: boolean;
+  high_value_confirmed: boolean;
+  cancelled_at: string | null;
+  cancellation_reason: string | null;
+  created_at: string;
+  updated_at: string;
+  status_updated_at: string;
+}
+
+export interface OrderDetailResponse extends OrderSummaryResponse {
+  items: OrderItemResponse[];
+  status_history: OrderStatusHistoryResponse[];
+}
+
+export interface GenieHealthResponse {
+  status: string;
+  service: string;
+  version: string;
+  llm_provider: string;
+  llm_model: string;
+  llm_configured: boolean;
+}
+
+export interface ConversationSummary {
+  id: string;
+  title: string;
+  status: string;
+  state: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface MessageItem {
+  id: string;
+  role: "user" | "assistant" | "system";
+  content: string;
+  message_metadata: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface ToolEventItem {
+  id: string;
+  tool_name: string;
+  input_summary: Record<string, unknown>;
+  output_summary: Record<string, unknown>;
+  execution_status: "started" | "success" | "failed" | "blocked";
+  execution_time_ms: number;
+  created_at: string;
+}
+
+export interface PreviewSummaryPayload {
+  restaurant_id?: string;
+  restaurant_name?: string;
+  items?: Array<{
+    dish_id?: string;
+    dish_name?: string;
+    quantity?: number;
+    unit_price_inr?: number;
+    line_total_inr?: number;
+    veg_type?: string | null;
+    jain_friendly?: boolean | null;
+    allergens?: string[] | null;
+  }>;
+  subtotal_inr?: number;
+  delivery_fee_inr?: number;
+  service_fee_inr?: number;
+  final_total_inr?: number;
+  eta_minutes?: number;
+  eta_basis?: string;
+  delivery_address?: string;
+  dietary_validation?: { passed?: boolean; status?: string; details?: string };
+  allergen_validation?: { passed?: boolean; status?: string; details?: string };
+  saved_default_budget_inr?: number | null;
+  budget_excess_inr?: number;
+  requires_budget_override?: boolean;
+  budget_override_approved?: boolean;
+  requires_high_value_confirm?: boolean;
+  high_value_approved?: boolean;
+  high_value_threshold_inr?: number;
+  confirmation_reference?: string;
+  expires_at?: string;
+}
+
+export interface PendingActionSummary {
+  confirmation_reference: string;
+  approval_state: string;
+  preview_summary: PreviewSummaryPayload;
+  expires_at: string;
+}
+
+export interface ConversationDetail extends ConversationSummary {
+  context_json: Record<string, unknown>;
+  messages: MessageItem[];
+  tool_events: ToolEventItem[];
+  pending_action: PendingActionSummary | null;
+}
+
+export interface ChatStreamRequest {
+  conversation_id?: string | null;
+  message: string;
+  client_request_id?: string;
+}

@@ -1,6 +1,6 @@
 # Twiggy Genie — Architecture
 
-> **Status:** `commerce-api`, `mcp-server` (official MCP Python SDK `1.30.0`, Streamable HTTP at `/mcp`, exact 8 tools + non-tool `/mcp/approvals/*` & `/mcp/cart-actions/*`), and `genie-agent` (SSE streaming AI agent, `genie` schema, Fernet confirmation encryption, ephemeral MCP token bridge, deterministic confirmation gate) are implemented and verified (`32/32` Commerce API, `8/8` MCP server, and `10 passed, 1 skipped` Genie Agent tests against isolated `twiggy_genie_test`). `web` (React frontend) has not been started yet.
+> **Status:** `commerce-api`, `mcp-server` (official MCP Python SDK `1.30.0`, Streamable HTTP at `/mcp`, exact 8 tools + non-tool `/mcp/approvals/*` & `/mcp/cart-actions/*`), `genie-agent` (SSE streaming AI agent, `genie` schema, Fernet confirmation encryption, ephemeral MCP token bridge, deterministic confirmation gate), and `web` (React 18 + Vite 6 + TypeScript + Tailwind CSS + TanStack Query + Zustand SPA served via Nginx on `:5173`) are implemented (`32/32` Commerce API, `8/8` MCP server, `10 passed, 1 skipped` Genie Agent, and `11/11` frontend Vitest tests passing). Live LLM provider verification remains pending until a real API key is configured in `.env`.
 
 ## 1. System Overview
 

@@ -127,5 +127,28 @@ services:
       retries: 6
       start_period: 10s
 
+  web:
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+      args:
+        VITE_COMMERCE_API_URL: ${VITE_COMMERCE_API_URL:-http://localhost:8000}
+        VITE_GENIE_AGENT_URL: ${VITE_GENIE_AGENT_URL:-http://localhost:8002}
+    container_name: twiggy-web
+    restart: unless-stopped
+    depends_on:
+      commerce-api:
+        condition: service_healthy
+      genie-agent:
+        condition: service_healthy
+    ports:
+      - "${WEB_PORT:-5173}:80"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/healthz || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
 volumes:
   twiggy_pgdata:
