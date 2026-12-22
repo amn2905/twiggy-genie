@@ -224,6 +224,7 @@ def _render_markdown(
         f"- **Total executed MCP calls:** {tm['total_executed_mcp_calls']} (avg `{tm['average_mcp_calls_per_intent']}` per intent; blocked LLM attempts: `{tm['blocked_llm_attempts']}`)",
         f"- **Latency (executed intents, ms):** avg=`{lat['avg_ms']}`, median=`{lat['median_ms']}`, p90=`{lat['p90_ms']}`, p95=`{lat['p95_ms']}`, min=`{lat['min_ms']}`, max=`{lat['max_ms']}`",
         f"- **LLM Cost ({cost['currency']}):** status=`{cost['status']}` — total=`{cost['total_estimated_cost']}` ({cost['reason'] or 'verified'})",
+        f"- **Rate-limit incidents (runner-level 429 retries):** `{eval_data.get('rate_limit_summary', {}).get('runner_429_retries_total', 0)}` (intents: `{eval_data.get('rate_limit_summary', {}).get('intents_with_runner_429', [])}`)",
         "",
         "## 6. Adversarial Testing Results",
         "",
@@ -262,9 +263,21 @@ def _render_markdown(
         "",
         "## 9. Limitations & Next Steps",
         "",
-        "- Live LLM evaluation across the 34 LLM-dependent official intents requires configuring a real `GENIE_LLM_API_KEY` (and optional pricing vars `GENIE_LLM_INPUT_PRICE_PER_1M` / `GENIE_LLM_OUTPUT_PRICE_PER_1M`).",
-        "- Never treat `BLOCKED` intents as `PASS`.",
     ]
+    if dc["intents_blocked_missing_llm_key"] > 0:
+        lines.append(
+            f"- {dc['intents_blocked_missing_llm_key']} LLM-dependent official intent(s) remain blocked until a live `GENIE_LLM_API_KEY` is configured."
+        )
+    else:
+        lines.append(
+            "- All 40 official intents executed against the live LLM provider (`"
+            + str(metadata["llm_model"])
+            + "`); estimated USD cost reflects published list-rate pricing (free-tier usage may bill $0.00 up to tier limits)."
+        )
+        lines.append(
+            "- Historical baselines are preserved under `evaluations/results/history/` (`pre_groq_baseline/` and `groq_run_1_baseline/`)."
+        )
+    lines.append("- Never treat `BLOCKED` intents as `PASS`.")
     return "\n".join(lines) + "\n"
 
 

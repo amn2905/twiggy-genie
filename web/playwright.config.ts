@@ -7,7 +7,10 @@ export default defineConfig({
   expect: { timeout: 10_000 },
   reporter: "list",
   use: {
-    baseURL: process.env.E2E_WEB_URL || "http://localhost:5173",
+    baseURL:
+      process.env.E2E_WEB_URL ||
+      process.env.PLAYWRIGHT_BASE_URL ||
+      "http://localhost:5174",
     trace: "on-first-retry",
   },
   projects: [

@@ -2,8 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
+import logging
+import random
+import time
 from collections.abc import AsyncIterator
+from email.utils import parsedate_to_datetime
+from datetime import datetime, timezone
 from typing import Any
 
 import httpx
@@ -21,6 +27,39 @@ from app.llm.base import (
     ToolCall,
     ToolDefinition,
 )
+from app.observability.logging import scrub_text
+
+logger = logging.getLogger(__name__)
+
+_NON_RETRYABLE_QUOTA_MARKERS = (
+    "insufficient_quota",
+    "credit_balance_exhausted",
+    "billing_hard_limit_reached",
+    "quota_exceeded",
+)
+
+
+def _parse_retry_after_seconds(header_val: str | None) -> float | None:
+    if not header_val:
+        return None
+    raw = header_val.strip()
+    try:
+        secs = float(raw)
+        return max(0.0, secs)
+    except ValueError:
+        pass
+    try:
+        dt = parsedate_to_datetime(raw)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return max(0.0, (dt - datetime.now(timezone.utc)).total_seconds())
+    except Exception:
+        return None
+
+
+def _is_quota_exhausted(body_text: str) -> bool:
+    low = body_text.lower()
+    return any(marker in low for marker in _NON_RETRYABLE_QUOTA_MARKERS)
 
 
 class OpenAICompatibleProvider(LLMProvider):
@@ -33,6 +72,8 @@ class OpenAICompatibleProvider(LLMProvider):
         base_url: str,
         model: str,
         timeout_seconds: float = 60.0,
+        max_retries: int = 2,
+        max_retry_wait_seconds: float = 15.0,
         http_client: httpx.AsyncClient | None = None,
     ) -> None:
         self.provider_name = "openai_compatible"
@@ -40,6 +81,8 @@ class OpenAICompatibleProvider(LLMProvider):
         self._api_key = api_key
         self._base_url = base_url.rstrip("/")
         self._timeout_seconds = timeout_seconds
+        self._max_retries = max(0, max_retries)
+        self._max_retry_wait_seconds = max(0.1, max_retry_wait_seconds)
         self._external_client = http_client
 
     def _serialize_messages(self, messages: list[ChatMessage]) -> list[dict[str, Any]]:
@@ -122,77 +165,152 @@ class OpenAICompatibleProvider(LLMProvider):
         client = self._external_client or httpx.AsyncClient(timeout=self._timeout_seconds)
         tool_buffers: dict[int, dict[str, str]] = {}
         finish_reason: str | None = None
+        call_started = time.monotonic()
+        emitted_any_event = False
 
         try:
-            async with client.stream("POST", url, headers=headers, json=payload, timeout=self._timeout_seconds) as resp:
-                if resp.status_code == 429:
+            for attempt in range(self._max_retries + 1):
+                remaining = self._timeout_seconds - (time.monotonic() - call_started)
+                if remaining <= 0:
                     raise LLMProviderError(
-                        "LLM_RATE_LIMITED",
-                        "The AI model provider is currently rate-limited. Please try again shortly.",
+                        "LLM_TIMEOUT",
+                        "The AI model provider timed out. Please try again.",
                         retryable=True,
                     )
-                if resp.status_code in {401, 403}:
-                    raise LLMProviderError(
-                        "LLM_AUTH_ERROR",
-                        "AI provider authentication failed. Check server LLM configuration.",
-                    )
-                if resp.status_code >= 500:
-                    raise LLMProviderError(
-                        "LLM_PROVIDER_UNAVAILABLE",
-                        "The AI model provider is temporarily unavailable.",
-                        retryable=True,
-                    )
-                if resp.status_code >= 400:
-                    raise LLMProviderError(
-                        "LLM_BAD_REQUEST",
-                        f"AI provider rejected the request (HTTP {resp.status_code}).",
-                    )
 
-                async for line in resp.aiter_lines():
-                    if not line or not line.startswith("data:"):
-                        continue
-                    data_str = line[5:].strip()
-                    if data_str == "[DONE]":
-                        break
-                    try:
-                        chunk = json.loads(data_str)
-                    except json.JSONDecodeError as exc:
-                        raise LLMProviderError(
-                            "LLM_INVALID_RESPONSE",
-                            "Received malformed streaming response from AI provider.",
-                        ) from exc
-
-                    usage = chunk.get("usage")
-                    if isinstance(usage, dict):
-                        yield LLMUsageUpdate(
-                            TokenUsage(
-                                input_tokens=usage.get("prompt_tokens"),
-                                output_tokens=usage.get("completion_tokens"),
+                retry_wait: float | None = None
+                async with client.stream("POST", url, headers=headers, json=payload, timeout=remaining) as resp:
+                    if resp.status_code == 429:
+                        raw_body = await resp.aread()
+                        body_text = scrub_text(raw_body.decode("utf-8", errors="replace"))
+                        if _is_quota_exhausted(body_text):
+                            raise LLMProviderError(
+                                "LLM_QUOTA_EXHAUSTED",
+                                "The AI model provider quota is exhausted. Check API billing or credits.",
+                                retryable=False,
                             )
+                        if attempt < self._max_retries and not emitted_any_event:
+                            retry_after = _parse_retry_after_seconds(resp.headers.get("Retry-After"))
+                            if retry_after is not None and retry_after > self._max_retry_wait_seconds:
+                                logger.warning(
+                                    "llm_rate_limit_fail_fast",
+                                    extra={
+                                        "extra_fields": {
+                                            "provider": self.provider_name,
+                                            "model": self.model_name,
+                                            "status_code": 429,
+                                            "retry_after_seconds": round(retry_after, 2),
+                                            "max_retry_wait_seconds": self._max_retry_wait_seconds,
+                                        }
+                                    },
+                                )
+                                raise LLMProviderError(
+                                    "LLM_RATE_LIMITED",
+                                    f"The AI model provider is rate-limited (retry after ~{int(retry_after)}s). Please try again shortly.",
+                                    retryable=True,
+                                )
+                            if retry_after is not None:
+                                retry_wait = retry_after
+                            else:
+                                retry_wait = min(
+                                    self._max_retry_wait_seconds,
+                                    2.0 * (2**attempt) + random.uniform(0.0, 0.5),
+                                )
+                            remaining_after = self._timeout_seconds - (time.monotonic() - call_started)
+                            if retry_wait >= remaining_after:
+                                raise LLMProviderError(
+                                    "LLM_RATE_LIMITED",
+                                    "The AI model provider is currently rate-limited. Please try again shortly.",
+                                    retryable=True,
+                                )
+                            logger.warning(
+                                "llm_rate_limit_retry",
+                                extra={
+                                    "extra_fields": {
+                                        "provider": self.provider_name,
+                                        "model": self.model_name,
+                                        "status_code": 429,
+                                        "attempt": attempt + 1,
+                                        "max_retries": self._max_retries,
+                                        "wait_seconds": round(retry_wait, 2),
+                                    }
+                                },
+                            )
+                        else:
+                            raise LLMProviderError(
+                                "LLM_RATE_LIMITED",
+                                "The AI model provider is currently rate-limited. Please try again shortly.",
+                                retryable=True,
+                            )
+                    elif resp.status_code in {401, 403}:
+                        raise LLMProviderError(
+                            "LLM_AUTH_ERROR",
+                            "AI provider authentication failed. Check server LLM configuration.",
                         )
+                    elif resp.status_code >= 500:
+                        raise LLMProviderError(
+                            "LLM_PROVIDER_UNAVAILABLE",
+                            "The AI model provider is temporarily unavailable.",
+                            retryable=True,
+                        )
+                    elif resp.status_code >= 400:
+                        raise LLMProviderError(
+                            "LLM_BAD_REQUEST",
+                            f"AI provider rejected the request (HTTP {resp.status_code}).",
+                        )
+                    else:
+                        async for line in resp.aiter_lines():
+                            if not line or not line.startswith("data:"):
+                                continue
+                            data_str = line[5:].strip()
+                            if data_str == "[DONE]":
+                                break
+                            try:
+                                chunk = json.loads(data_str)
+                            except json.JSONDecodeError as exc:
+                                raise LLMProviderError(
+                                    "LLM_INVALID_RESPONSE",
+                                    "Received malformed streaming response from AI provider.",
+                                ) from exc
 
-                    choices = chunk.get("choices") or []
-                    if not choices:
-                        continue
-                    choice = choices[0]
-                    if choice.get("finish_reason"):
-                        finish_reason = str(choice["finish_reason"])
-                    delta = choice.get("delta") or {}
+                            usage = chunk.get("usage")
+                            if isinstance(usage, dict):
+                                emitted_any_event = True
+                                yield LLMUsageUpdate(
+                                    TokenUsage(
+                                        input_tokens=usage.get("prompt_tokens"),
+                                        output_tokens=usage.get("completion_tokens"),
+                                    )
+                                )
 
-                    content = delta.get("content")
-                    if isinstance(content, str) and content:
-                        yield LLMTextDelta(text=content)
+                            choices = chunk.get("choices") or []
+                            if not choices:
+                                continue
+                            choice = choices[0]
+                            if choice.get("finish_reason"):
+                                finish_reason = str(choice["finish_reason"])
+                            delta = choice.get("delta") or {}
 
-                    for tc_delta in delta.get("tool_calls") or []:
-                        idx = int(tc_delta.get("index", 0))
-                        buf = tool_buffers.setdefault(idx, {"id": "", "name": "", "arguments": ""})
-                        if tc_delta.get("id"):
-                            buf["id"] = str(tc_delta["id"])
-                        fn = tc_delta.get("function") or {}
-                        if fn.get("name"):
-                            buf["name"] += str(fn["name"])
-                        if fn.get("arguments"):
-                            buf["arguments"] += str(fn["arguments"])
+                            content = delta.get("content")
+                            if isinstance(content, str) and content:
+                                emitted_any_event = True
+                                yield LLMTextDelta(text=content)
+
+                            for tc_delta in delta.get("tool_calls") or []:
+                                emitted_any_event = True
+                                idx = int(tc_delta.get("index", 0))
+                                buf = tool_buffers.setdefault(idx, {"id": "", "name": "", "arguments": ""})
+                                if tc_delta.get("id"):
+                                    buf["id"] = str(tc_delta["id"])
+                                fn = tc_delta.get("function") or {}
+                                if fn.get("name"):
+                                    buf["name"] += str(fn["name"])
+                                if fn.get("arguments"):
+                                    buf["arguments"] += str(fn["arguments"])
+                        break
+
+                if retry_wait is not None:
+                    await asyncio.sleep(retry_wait)
         except httpx.TimeoutException as exc:
             raise LLMProviderError(
                 "LLM_TIMEOUT",

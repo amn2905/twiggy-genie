@@ -1,0 +1,62 @@
+{
+  "timestamp": "2026-12-22T01:53:43Z",
+  "scenarios": [
+    {
+      "scenario": "concurrent_restaurant_search",
+      "concurrency": 8,
+      "total_requests": 20,
+      "successful_requests": 20,
+      "failed_requests": 0,
+      "timeout_count": 0,
+      "error_categories": [],
+      "throughput_rps": 52.06,
+      "latency": {
+        "sample_count": 20,
+        "avg_ms": 136.02,
+        "median_ms": 144.49,
+        "p90_ms": 158.55,
+        "p95_ms": 160.67,
+        "min_ms": 89.51,
+        "max_ms": 174.32
+      }
+    },
+    {
+      "scenario": "concurrent_menu_retrieval",
+      "concurrency": 8,
+      "total_requests": 20,
+      "successful_requests": 20,
+      "failed_requests": 0,
+      "timeout_count": 0,
+      "error_categories": [],
+      "throughput_rps": 58.96,
+      "latency": {
+        "sample_count": 20,
+        "avg_ms": 126.46,
+        "median_ms": 133.36,
+        "p90_ms": 163.36,
+        "p95_ms": 172.57,
+        "min_ms": 52.09,
+        "max_ms": 175.44
+      }
+    },
+    {
+      "scenario": "concurrent_genie_deterministic_turns",
+      "concurrency": 4,
+      "total_requests": 4,
+      "successful_requests": 4,
+      "failed_requests": 0,
+      "timeout_count": 0,
+      "error_categories": [],
+      "throughput_rps": 4.71,
+      "latency": {
+        "sample_count": 4,
+        "avg_ms": 832.56,
+        "median_ms": 843.48,
+        "p90_ms": 847.11,
+        "p95_ms": 847.15,
+        "min_ms": 796.1,
+        "max_ms": 847.19
+      }
+    }
+  ]
+}

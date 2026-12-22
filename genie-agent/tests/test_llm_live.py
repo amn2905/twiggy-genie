@@ -21,7 +21,7 @@ async def test_live_llm_provider_smoke() -> None:
         messages=[ChatMessage(role="user", content="Reply with the single word READY.")],
         tools=[],
         temperature=0.0,
-        max_tokens=32,
+        max_tokens=256,
     ):
         if isinstance(ev, LLMTextDelta):
             chunks.append(ev.text)

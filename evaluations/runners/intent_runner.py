@@ -174,6 +174,7 @@ def _evaluate_single_intent(
     orders: list[dict] = []
     blocked_reason: str | None = None
     final_total_inr: int | None = None
+    rate_limit_retries_hit = 0
 
     if intent.requires_llm and not config.llm_api_key_configured:
         blocked_reason = "LIVE_LLM_KEY_NOT_CONFIGURED"
@@ -272,6 +273,7 @@ def _evaluate_single_intent(
                 final_total_inr = int(orders[0].get("total_amount", 0))
 
             if hit_rate_limit and attempt < rate_limit_retries:
+                rate_limit_retries_hit += 1
                 _cleanup_eval_user(config.eval_db_url, user.user_id)
                 user = None
                 print(f"  [Intent {intent.id}] HTTP 429 rate-limited; waiting {retry_wait_seconds}s before retry...", flush=True)
@@ -279,6 +281,7 @@ def _evaluate_single_intent(
                 continue
 
             if hit_rate_limit:
+                rate_limit_retries_hit += 1
                 blocked_reason = "PROVIDER_RATE_LIMITED"
             break
 
@@ -359,6 +362,7 @@ def _evaluate_single_intent(
             "output_tokens": output_tokens,
             "cached_input_tokens": None,
         },
+        "rate_limit_retries_hit": rate_limit_retries_hit,
     }
 
 
@@ -445,7 +449,7 @@ def run_official_evaluation(
             "restaurants": len(dataset.restaurants),
             "dishes": len(dataset.dishes),
             "total_official_intents": len(dataset.intents),
-            "intents_selected": len(selected),
+            "intents_selected": len(results),
             "intents_executed_live": sum(1 for r in results if r["status"] != "BLOCKED"),
             "intents_blocked_missing_llm_key": sum(
                 1 for r in results if r["reason"] == "LIVE_LLM_KEY_NOT_CONFIGURED"
@@ -463,5 +467,9 @@ def run_official_evaluation(
         "tool_metrics": tool_summary,
         "latency": latency_summary,
         "cost": cost_summary,
+        "rate_limit_summary": {
+            "runner_429_retries_total": sum(int(r.get("rate_limit_retries_hit", 0)) for r in results),
+            "intents_with_runner_429": [r["intent_id"] for r in results if int(r.get("rate_limit_retries_hit", 0)) > 0],
+        },
         "intent_results": results,
     }

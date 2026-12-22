@@ -1,0 +1,13 @@
+{
+  "timestamp": "2026-12-22T02:02:00Z",
+  "status": "PASS",
+  "browser": "Playwright Chromium 161.0.8219.4 (chromium-1260)",
+  "target_url": "http://localhost:5174",
+  "spec_file": "web/e2e/app.spec.ts",
+  "tests_passed": 1,
+  "tests_failed": 0,
+  "duration_seconds": 4.0,
+  "summary": "1/1 Playwright Chromium E2E test passed against isolated eval stack (landing, protected route redirect, register, onboarding, logout+login, restaurants city filter, R001 non-veg rejection & veg add, Genie SSE 'make it two' -> update_cart_item trace & INR 721 budget warning, orders/profile save/settings, 390x844 mobile zero overflow + slide-over cart, zero direct browser MCP or place-order calls).",
+  "bug_found_and_fixed": "SessionHydrator in web/src/app/providers.tsx previously cleared sessionStorage on any authApi.me() rejection (including aborted fetches during page.goto reloads); fixed to clear strictly on authoritative HTTP 401.",
+  "llm_dependent_note": "Free-form LLM-driven order preview/placement/cancellation in the live browser requires a real GENIE_LLM_API_KEY; approval gating is verified via OrderPreviewCard unit tests, adversarial suite (19/19), and Genie Agent scripted-LLM live-MCP E2E tests."
+}

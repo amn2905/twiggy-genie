@@ -1,13 +1,69 @@
 {
-  "timestamp": "2026-12-22T02:02:00Z",
+  "timestamp": "2026-12-22T03:13:15Z",
   "status": "PASS",
-  "browser": "Playwright Chromium 161.0.8219.4 (chromium-1260)",
   "target_url": "http://localhost:5174",
-  "spec_file": "web/e2e/app.spec.ts",
-  "tests_passed": 1,
-  "tests_failed": 0,
-  "duration_seconds": 4.0,
-  "summary": "1/1 Playwright Chromium E2E test passed against isolated eval stack (landing, protected route redirect, register, onboarding, logout+login, restaurants city filter, R001 non-veg rejection & veg add, Genie SSE 'make it two' -> update_cart_item trace & INR 721 budget warning, orders/profile save/settings, 390x844 mobile zero overflow + slide-over cart, zero direct browser MCP or place-order calls).",
-  "bug_found_and_fixed": "SessionHydrator in web/src/app/providers.tsx previously cleared sessionStorage on any authApi.me() rejection (including aborted fetches during page.goto reloads); fixed to clear strictly on authoritative HTTP 401.",
-  "llm_dependent_note": "Free-form LLM-driven order preview/placement/cancellation in the live browser requires a real GENIE_LLM_API_KEY; approval gating is verified via OrderPreviewCard unit tests, adversarial suite (19/19), and Genie Agent scripted-LLM live-MCP E2E tests."
+  "isolated_database": "twiggy_genie_eval",
+  "summary": "Both deterministic app E2E (2.2s) and live Groq LLM browser ordering E2E with dual independent approvals (5.2s, order TWG-20261222-F703CE7D verified in twiggy_genie_eval) passed with zero browser calls to MCP or /api/checkout/place-order.",
+  "suites": [
+    {
+      "spec": "web/e2e/app.spec.ts",
+      "mode": "deterministic_genie_and_catalog",
+      "status": "PASS",
+      "duration_seconds": 2.2,
+      "checks": [
+        "landing_page",
+        "protected_route_redirect",
+        "register_veg_peanut_budget_400",
+        "onboarding",
+        "logout_and_login",
+        "city_filter_bengaluru",
+        "nonveg_D0002_rejected_veg_D0001_added",
+        "genie_make_it_two_update_cart_item_721_budget_warning",
+        "orders_profile_settings_pages",
+        "mobile_390x844_no_overflow",
+        "no_direct_mcp_or_place_order_browser_requests"
+      ]
+    },
+    {
+      "spec": "web/e2e/live_ordering.spec.ts",
+      "mode": "live_groq_openai_gpt_oss_120b_with_real_mcp",
+      "status": "PASS",
+      "duration_seconds": 5.2,
+      "verified_db_order": {
+        "order_number": "TWG-20261222-F703CE7D",
+        "status": "PLACED",
+        "restaurant_id": "R001",
+        "dish_id": "D0001",
+        "dish_name": "Mysore Masala Dosa",
+        "quantity": 7,
+        "subtotal_inr": 2401,
+        "delivery_fee_inr": 35,
+        "service_fee_inr": 0,
+        "total_amount_inr": 2436,
+        "budget_override_used": true,
+        "high_value_confirmed": true,
+        "user_diet": "veg",
+        "user_allergens": ["peanut"],
+        "user_default_budget_inr": 400
+      },
+      "executed_tool_sequence": [
+        "get_menu",
+        "add_to_cart",
+        "view_cart",
+        "update_cart_item",
+        "view_cart",
+        "update_cart_item",
+        "preview_order",
+        "approve_budget_override",
+        "approve_high_value",
+        "place_order"
+      ],
+      "llm_token_usage_logged": {
+        "turn_1_get_menu_and_add_to_cart": { "input_tokens": 14180, "output_tokens": 1462, "latency_ms": 1830.97 },
+        "turn_4_preview_order": { "input_tokens": 8596, "output_tokens": 782, "latency_ms": 1046.69 }
+      },
+      "rate_limit_resilience_observed": "Zero 429s on the isolated eval run; on an earlier accidental run that hit dev :5173 (cleaned back to 1 user / 0 orders), live HTTP 429 Retry-After recovery succeeded after 3 bounded retries (15s, 6s, 4s) with zero user-facing errors and committed TWG-20261222-95C24F8F (budget_override_used=t, high_value_confirmed=t).",
+      "forbidden_browser_requests": 0
+    }
+  ]
 }

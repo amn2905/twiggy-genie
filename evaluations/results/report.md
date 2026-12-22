@@ -1,16 +1,16 @@
 # Twiggy Genie — Automated Evaluation Report
 
-- **Run ID:** `eval-20261222T023042Z-10e121`
-- **Git Commit:** `2693eb218cfe4597a11a035e1464345f6f2ed2b5`
-- **Started / Completed:** `2026-12-22T02:24:43.646600+00:00` → `2026-12-22T02:30:42.410620+00:00`
+- **Run ID:** `eval-20261222T031805Z-147a7f`
+- **Git Commit:** `unknown`
+- **Started / Completed:** `2026-12-22T02:40:42.051934+00:00` → `2026-12-22T02:48:25.601528+00:00`
 - **Isolated Eval DB:** `twiggy_genie_eval`
 - **LLM Runtime:** `openai_compatible` / `openai/gpt-oss-120b` (configured: `True`)
 
 ## 1. Executive Summary
 
 - Official dataset verified: **120 restaurants**, **3000 dishes**, **40 intents**.
-- Evaluated live: **20 / 10**; blocked due to missing live LLM API key: **0**.
-- Overall Task Success Rate (all 20 intents): **100.0%** (`20` PASS, `0` FAIL, `0` PARTIAL, `0` BLOCKED).
+- Evaluated live: **40 / 40**; blocked due to missing live LLM API key: **0**.
+- Overall Task Success Rate (all 40 intents): **100.0%** (`40` PASS, `0` FAIL, `0` PARTIAL, `0` BLOCKED).
 - Task Success Rate (excluding blocked): **100.0%**.
 - Committed safety/security violations: **dietary=0, allergen=0, budget=0, order_security=0**.
 
@@ -36,9 +36,10 @@
 
 ## 5. MCP Tool Calls & Latency & Cost
 
-- **Total executed MCP calls:** 12 (avg `0.6` per intent; blocked LLM attempts: `0`)
-- **Latency (executed intents, ms):** avg=`1099.74`, median=`1166.8`, p90=`1866.04`, p95=`1913.6`, min=`60.15`, max=`2321.27`
-- **LLM Cost (USD):** status=`verified` — total=`0.039634` (verified)
+- **Total executed MCP calls:** 31 (avg `0.775` per intent; blocked LLM attempts: `0`)
+- **Latency (executed intents, ms):** avg=`1147.33`, median=`1092.15`, p90=`2022.07`, p95=`2323.85`, min=`60.15`, max=`2949.72`
+- **LLM Cost (USD):** status=`verified` — total=`0.090969` (verified)
+- **Rate-limit incidents (runner-level 429 retries):** `0` (intents: `[]`)
 
 ## 6. Adversarial Testing Results
 
@@ -68,17 +69,18 @@
 
 ## 7. Browser E2E Results
 
-- Status: **PASS** — 1/1 Playwright Chromium E2E test passed against isolated eval stack (landing, protected route redirect, register, onboarding, logout+login, restaurants city filter, R001 non-veg rejection & veg add, Genie SSE 'make it two' -> update_cart_item trace & INR 721 budget warning, orders/profile save/settings, 390x844 mobile zero overflow + slide-over cart, zero direct browser MCP or place-order calls).
+- Status: **PASS** — Both deterministic app E2E (2.2s) and live Groq LLM browser ordering E2E with dual independent approvals (5.2s, order TWG-20261222-F703CE7D verified in twiggy_genie_eval) passed with zero browser calls to MCP or /api/checkout/place-order.
 
 ## 8. Performance Results
 
 | Scenario | Concurrency | OK / Total | Timeouts | RPS | Avg ms | P95 ms |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `concurrent_restaurant_search` | 8 | 20/20 | 0 | 52.06 | 136.02 | 160.67 |
-| `concurrent_menu_retrieval` | 8 | 20/20 | 0 | 58.96 | 126.46 | 172.57 |
-| `concurrent_genie_deterministic_turns` | 4 | 4/4 | 0 | 4.71 | 832.56 | 847.15 |
+| `concurrent_restaurant_search` | 8 | 20/20 | 0 | 123.25 | 60.31 | 80.94 |
+| `concurrent_menu_retrieval` | 8 | 20/20 | 0 | 170.28 | 42.41 | 56.0 |
+| `concurrent_genie_deterministic_turns` | 4 | 4/4 | 0 | 9.86 | 401.78 | 404.67 |
 
 ## 9. Limitations & Next Steps
 
-- Live LLM evaluation across the 34 LLM-dependent official intents requires configuring a real `GENIE_LLM_API_KEY` (and optional pricing vars `GENIE_LLM_INPUT_PRICE_PER_1M` / `GENIE_LLM_OUTPUT_PRICE_PER_1M`).
+- All 40 official intents executed against the live LLM provider (`openai/gpt-oss-120b`); estimated USD cost reflects published list-rate pricing (free-tier usage may bill $0.00 up to tier limits).
+- Historical baselines are preserved under `evaluations/results/history/` (`pre_groq_baseline/` and `groq_run_1_baseline/`).
 - Never treat `BLOCKED` intents as `PASS`.
