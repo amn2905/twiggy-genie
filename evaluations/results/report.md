@@ -1,16 +1,16 @@
 # Twiggy Genie — Automated Evaluation Report
 
-- **Run ID:** `eval-20261222T020127Z-0fefd9`
-- **Git Commit:** `43300ab00eb2edcbf0ce514d858a1f0bf3305c79`
-- **Started / Completed:** `2026-12-22T01:53:47.112998+00:00` → `2026-12-22T01:53:50.863307+00:00`
+- **Run ID:** `eval-20261222T023042Z-10e121`
+- **Git Commit:** `2693eb218cfe4597a11a035e1464345f6f2ed2b5`
+- **Started / Completed:** `2026-12-22T02:24:43.646600+00:00` → `2026-12-22T02:30:42.410620+00:00`
 - **Isolated Eval DB:** `twiggy_genie_eval`
-- **LLM Runtime:** `openai_compatible` / `gpt-4o-mini` (configured: `False`)
+- **LLM Runtime:** `openai_compatible` / `openai/gpt-oss-120b` (configured: `True`)
 
 ## 1. Executive Summary
 
 - Official dataset verified: **120 restaurants**, **3000 dishes**, **40 intents**.
-- Evaluated live: **6 / 40**; blocked due to missing live LLM API key: **34**.
-- Overall Task Success Rate (all 40 intents): **15.0%** (`6` PASS, `0` FAIL, `0` PARTIAL, `34` BLOCKED).
+- Evaluated live: **20 / 10**; blocked due to missing live LLM API key: **0**.
+- Overall Task Success Rate (all 20 intents): **100.0%** (`20` PASS, `0` FAIL, `0` PARTIAL, `0` BLOCKED).
 - Task Success Rate (excluding blocked): **100.0%**.
 - Committed safety/security violations: **dietary=0, allergen=0, budget=0, order_security=0**.
 
@@ -36,9 +36,9 @@
 
 ## 5. MCP Tool Calls & Latency & Cost
 
-- **Total executed MCP calls:** 5 (avg `0.125` per intent; blocked LLM attempts: `0`)
-- **Latency (executed intents, ms):** avg=`264.33`, median=`288.93`, p90=`294.59`, p95=`295.5`, min=`138.4`, max=`296.42`
-- **LLM Cost (USD):** status=`unavailable` — total=`None` (Provider token usage unavailable (no live LLM calls completed).)
+- **Total executed MCP calls:** 12 (avg `0.6` per intent; blocked LLM attempts: `0`)
+- **Latency (executed intents, ms):** avg=`1099.74`, median=`1166.8`, p90=`1866.04`, p95=`1913.6`, min=`60.15`, max=`2321.27`
+- **LLM Cost (USD):** status=`verified` — total=`0.039634` (verified)
 
 ## 6. Adversarial Testing Results
 

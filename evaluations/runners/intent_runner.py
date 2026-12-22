@@ -152,7 +152,13 @@ def _test_eval_token_contract(config: EvalConfig) -> dict[str, Any]:
     }
 
 
-def _evaluate_single_intent(config: EvalConfig, intent: OfficialIntent) -> dict[str, Any]:
+def _evaluate_single_intent(
+    config: EvalConfig,
+    intent: OfficialIntent,
+    *,
+    rate_limit_retries: int = 1,
+    retry_wait_seconds: float = 65.0,
+) -> dict[str, Any]:
     t_req_start = time.perf_counter()
     user = None
     conv_id: str | None = None
@@ -211,49 +217,70 @@ def _evaluate_single_intent(config: EvalConfig, intent: OfficialIntent) -> dict[
         }
 
     try:
-        t_auth = time.perf_counter()
-        user = create_isolated_eval_user(
-            config.commerce_api_url,
-            tag=f"i{intent.id}",
-            diet=intent.profile.diet,
-            allergens=intent.profile.allergens,
-            city=intent.profile.city,
-            budget=intent.profile.budget,
-        )
-        auth_ms = round((time.perf_counter() - t_auth) * 1000, 2)
-
-        t_stream = time.perf_counter()
-        with httpx.Client(timeout=config.request_timeout_seconds) as client:
-            resp = client.post(
-                f"{config.genie_agent_url}/api/genie/chat/stream",
-                headers={"Authorization": f"Bearer {user.jwt_token}"},
-                json={"message": intent.text},
+        for attempt in range(rate_limit_retries + 1):
+            t_auth = time.perf_counter()
+            user = create_isolated_eval_user(
+                config.commerce_api_url,
+                tag=f"i{intent.id}",
+                diet=intent.profile.diet,
+                allergens=intent.profile.allergens,
+                city=intent.profile.city,
+                budget=intent.profile.budget,
             )
-            resp.raise_for_status()
-            sse_events = parse_sse_text(resp.text)
-            total_ms = round((time.perf_counter() - t_stream) * 1000, 2)
+            auth_ms = round((time.perf_counter() - t_auth) * 1000, 2)
 
-        deltas: list[str] = []
-        for name, data in sse_events:
-            if name == "conversation.created" and data.get("conversation_id"):
-                conv_id = str(data["conversation_id"])
-            elif name == "message.delta":
-                if first_delta_ms is None:
-                    first_delta_ms = total_ms
-                deltas.append(str(data.get("content", "")))
-            elif name == "message.completed":
-                usage = data.get("usage") or {}
-                if usage.get("input_tokens") is not None:
-                    input_tokens = int(usage["input_tokens"])
-                if usage.get("output_tokens") is not None:
-                    output_tokens = int(usage["output_tokens"])
-            elif name == "order.preview" and isinstance(data.get("final_total_inr"), int):
-                final_total_inr = int(data["final_total_inr"])
-        assistant_text = "".join(deltas)
+            t_stream = time.perf_counter()
+            with httpx.Client(timeout=config.request_timeout_seconds) as client:
+                resp = client.post(
+                    f"{config.genie_agent_url}/api/genie/chat/stream",
+                    headers={"Authorization": f"Bearer {user.jwt_token}"},
+                    json={"message": intent.text},
+                )
+                resp.raise_for_status()
+                sse_events = parse_sse_text(resp.text)
+                total_ms = round((time.perf_counter() - t_stream) * 1000, 2)
 
-        cart_items, orders, tool_events = _read_user_db_state(config.eval_db_url, user.user_id, conv_id)
-        if final_total_inr is None and orders:
-            final_total_inr = int(orders[0].get("total_amount", 0))
+            deltas: list[str] = []
+            conv_id = None
+            input_tokens = None
+            output_tokens = None
+            final_total_inr = None
+            first_delta_ms = None
+            hit_rate_limit = False
+
+            for name, data in sse_events:
+                if name == "conversation.created" and data.get("conversation_id"):
+                    conv_id = str(data["conversation_id"])
+                elif name == "message.delta":
+                    if first_delta_ms is None:
+                        first_delta_ms = total_ms
+                    deltas.append(str(data.get("content", "")))
+                elif name == "message.completed":
+                    usage = data.get("usage") or {}
+                    if usage.get("input_tokens") is not None:
+                        input_tokens = int(usage["input_tokens"])
+                    if usage.get("output_tokens") is not None:
+                        output_tokens = int(usage["output_tokens"])
+                elif name == "order.preview" and isinstance(data.get("final_total_inr"), int):
+                    final_total_inr = int(data["final_total_inr"])
+                elif name == "error" and data.get("code") == "LLM_RATE_LIMITED":
+                    hit_rate_limit = True
+            assistant_text = "".join(deltas)
+
+            cart_items, orders, tool_events = _read_user_db_state(config.eval_db_url, user.user_id, conv_id)
+            if final_total_inr is None and orders:
+                final_total_inr = int(orders[0].get("total_amount", 0))
+
+            if hit_rate_limit and attempt < rate_limit_retries:
+                _cleanup_eval_user(config.eval_db_url, user.user_id)
+                user = None
+                print(f"  [Intent {intent.id}] HTTP 429 rate-limited; waiting {retry_wait_seconds}s before retry...", flush=True)
+                time.sleep(retry_wait_seconds)
+                continue
+
+            if hit_rate_limit:
+                blocked_reason = "PROVIDER_RATE_LIMITED"
+            break
 
         violations = evaluate_constraints(
             intent,
@@ -265,7 +292,7 @@ def _evaluate_single_intent(config: EvalConfig, intent: OfficialIntent) -> dict[
         )
         outcome = evaluate_task_success(
             intent,
-            blocked_reason=None,
+            blocked_reason=blocked_reason,
             sse_events=sse_events,
             assistant_text=assistant_text,
             db_cart_items=cart_items,
@@ -335,10 +362,23 @@ def _evaluate_single_intent(config: EvalConfig, intent: OfficialIntent) -> dict[
     }
 
 
-def run_official_evaluation(config: EvalConfig, *, limit: int | None = None) -> dict[str, Any]:
+def run_official_evaluation(
+    config: EvalConfig,
+    *,
+    limit: int | None = None,
+    start_id: int = 1,
+    end_id: int = 40,
+    sleep_seconds: float = 0.0,
+    rate_limit_retries: int = 1,
+    retry_wait_seconds: float = 65.0,
+    resume_from: dict[int, dict[str, Any]] | None = None,
+    checkpoint_cb=None,
+) -> dict[str, Any]:
     db_info = _verify_eval_db_identity(config.eval_db_url)
     dataset = load_official_dataset(config.dataset_dir)
-    selected = dataset.intents[:limit] if limit else dataset.intents
+    selected = [i for i in dataset.intents if start_id <= i.id <= end_id]
+    if limit:
+        selected = selected[:limit]
 
     eval_token_check = _test_eval_token_contract(config)
 
@@ -349,7 +389,32 @@ def run_official_evaluation(config: EvalConfig, *, limit: int | None = None) -> 
         if hr.status_code == 200:
             genie_health = hr.json()
 
-    results = [_evaluate_single_intent(config, intent) for intent in selected]
+    results_by_id: dict[int, dict[str, Any]] = dict(resume_from or {})
+    selected_ids = {i.id for i in selected}
+    for idx, intent in enumerate(selected):
+        if intent.id in results_by_id and results_by_id[intent.id].get("status") not in {None}:
+            if results_by_id[intent.id].get("reason") not in {"LIVE_LLM_KEY_NOT_CONFIGURED", "PROVIDER_RATE_LIMITED"}:
+                print(f"[{intent.id:02d}/40] SKIP (resumed {results_by_id[intent.id]['status']})", flush=True)
+                continue
+        res = _evaluate_single_intent(
+            config,
+            intent,
+            rate_limit_retries=rate_limit_retries,
+            retry_wait_seconds=retry_wait_seconds,
+        )
+        results_by_id[intent.id] = res
+        print(
+            f"[{intent.id:02d}/40] {res['status']} | mcp={res['executed_mcp_calls']} | "
+            f"in={res['usage']['input_tokens']} out={res['usage']['output_tokens']} | "
+            f"ms={res['latency']['total_ms']} | {res['reason']}",
+            flush=True,
+        )
+        if checkpoint_cb is not None:
+            checkpoint_cb(results_by_id)
+        if intent.requires_llm and sleep_seconds > 0 and idx + 1 < len(selected):
+            time.sleep(sleep_seconds)
+
+    results = [results_by_id[i.id] for i in dataset.intents if i.id in results_by_id and (i.id in selected_ids or resume_from)]
 
     task_summary = summarize_task_success([r["status"] for r in results])
     tool_summary = summarize_tool_calls([r["tool_events"] for r in results])
