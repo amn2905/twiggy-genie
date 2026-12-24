@@ -53,8 +53,15 @@ All timestamps use `TIMESTAMPTZ NOT NULL DEFAULT NOW()` stored in UTC. Every use
 | `diet` | `VARCHAR(16)` | NOT NULL, CHECK (`diet IN ('veg','nonveg','jain','eggetarian')`) | Default `'veg'` |
 | `allergens` | `JSONB` | NOT NULL, DEFAULT `'[]'` | Canonical tokens array (normalized on write) |
 | `default_budget` | `INTEGER` | NULL, CHECK (`default_budget IS NULL OR default_budget > 0`) | Optional saved per-order budget in ₹ |
+| `preferred_language` | `VARCHAR(16)` | NOT NULL, DEFAULT `'auto'`, CHECK (`IN ('auto','en','hi','hinglish')`) | Persistent Genie response language mode (`0003_group_orders_and_language`) |
 | `created_at` | `TIMESTAMPTZ` | NOT NULL | UTC |
 | `updated_at` | `TIMESTAMPTZ` | NOT NULL | UTC |
+
+### 2.2b Collaborative Group Ordering Tables (`0003_group_orders_and_language`)
+- **`group_orders`**: `id` (UUID PK), `public_id` (unique URL-safe `grp_...`), `host_user_id` (FK `users.id`), `restaurant_id` (FK `restaurants.id`), `title`, `status` (`OPEN|LOCKED|CHECKOUT_PENDING|PLACED|CANCELLED|EXPIRED`), `group_budget_limit`, `participant_limit` (`2..50`), `ordering_deadline`, `invite_expires_at`, `locked_at`, `confirmation_id_ref` (FK `order_confirmations.id`), `placed_order_id` (FK `orders.id`), timestamps.
+- **`group_order_members`**: `id`, `group_order_id` (FK `CASCADE`), `user_id` (nullable FK `users.id` for guests), `display_name`, `diet` (`veg|nonveg|jain|eggetarian`), `allergens` (`JSONB`), `role` (`HOST|MEMBER|GUEST`), `access_token_hash` (unique SHA-256 digest of `tg_grp_...`), timestamps.
+- **`group_order_items`**: `id`, `group_order_id` (FK `CASCADE`), `member_id` (FK `group_order_members.id` `CASCADE`), `dish_id` (FK `dishes.id` `RESTRICT`), `quantity` (`1..50`), `unit_price_snapshot`, timestamps.
+- **`group_order_invites`**: `id`, `group_order_id` (FK `CASCADE`), `invite_token_hash` (unique SHA-256 digest of `tg_inv_...`), `expires_at`, `revoked_at`, `usage_limit` (`1..200`), `usage_count`, `created_at`.
 
 ### 2.3 `mcp_tokens` (Scoped Revocable Bearer Tokens)
 | Column | Type | Constraints | Notes |

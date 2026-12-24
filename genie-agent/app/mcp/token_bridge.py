@@ -28,6 +28,7 @@ class AuthenticatedUserContext:
     default_budget: int | None
     lat: float | None
     lng: float | None
+    preferred_language: str = "auto"
 
 
 class AuthBridgeError(Exception):
@@ -92,6 +93,7 @@ async def validate_user_jwt(
         default_budget=profile.get("default_budget"),
         lat=profile.get("lat"),
         lng=profile.get("lng"),
+        preferred_language=str(profile.get("preferred_language") or "auto"),
     )
 
 

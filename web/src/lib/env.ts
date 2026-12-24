@@ -9,4 +9,5 @@ export const env = {
   genieAgentUrl: (
     import.meta.env.VITE_GENIE_AGENT_URL || "http://localhost:8002"
   ).replace(/\/+$/, ""),
+  sttEndpoint: (import.meta.env.VITE_STT_ENDPOINT || "").trim(),
 } as const;

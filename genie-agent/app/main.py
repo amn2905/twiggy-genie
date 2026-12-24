@@ -12,7 +12,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.base import BaseHTTPMiddleware
 
-from app.api import chat, conversations, health
+from app.api import chat, conversations, health, suggestions
 from app.api.deps import build_cipher_from_settings, get_db
 from app.config import Settings, get_settings
 from app.conversations.database import create_genie_engine
@@ -102,6 +102,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(health.router)
     app.include_router(chat.router)
     app.include_router(conversations.router)
+    app.include_router(suggestions.router)
     return app
 
 

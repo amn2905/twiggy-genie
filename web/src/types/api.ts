@@ -1,4 +1,5 @@
 export type DietType = "veg" | "nonveg" | "jain" | "eggetarian";
+export type LanguagePreference = "auto" | "en" | "hi" | "hinglish";
 
 export interface ApiErrorDetail {
   code: string;
@@ -28,6 +29,7 @@ export interface ProfileResponse {
   diet: DietType;
   allergens: string[];
   default_budget: number | null;
+  preferred_language?: LanguagePreference;
   updated_at: string;
 }
 
@@ -74,6 +76,7 @@ export interface ProfileUpdateRequest {
   diet?: DietType | null;
   allergens?: string[] | null;
   default_budget?: number | null;
+  preferred_language?: LanguagePreference | null;
 }
 
 export interface McpTokenMetadata {
@@ -334,4 +337,189 @@ export interface ChatStreamRequest {
   conversation_id?: string | null;
   message: string;
   client_request_id?: string;
+  language_preference?: LanguagePreference | null;
+  input_mode?: "text" | "voice";
+  stt_confidence?: number | null;
+}
+
+export type GroupStatus =
+  | "OPEN"
+  | "LOCKED"
+  | "CHECKOUT_PENDING"
+  | "PLACED"
+  | "CANCELLED"
+  | "EXPIRED";
+
+export interface GroupInviteMetadata {
+  id: string;
+  expires_at: string;
+  revoked_at: string | null;
+  usage_limit: number;
+  usage_count: number;
+  created_at: string;
+}
+
+export interface GroupMemberItem {
+  id: string;
+  member_id: string;
+  dish_id: string;
+  dish_name: string;
+  veg_type: string | null;
+  jain_friendly: boolean | null;
+  allergens: string[] | null;
+  quantity: number;
+  unit_price: number;
+  line_total: number;
+  is_available: boolean;
+}
+
+export interface GroupMemberSummary {
+  id: string;
+  display_name: string;
+  role: "HOST" | "MEMBER" | "GUEST";
+  diet: DietType;
+  allergens: string[];
+  is_current_actor: boolean;
+  joined_at: string;
+  items: GroupMemberItem[];
+  subtotal: number;
+}
+
+export interface GroupPricingBreakdown {
+  subtotal: number;
+  delivery_fee: number;
+  service_fee: number;
+  total_amount: number;
+  currency: string;
+  group_budget_limit: number | null;
+  host_default_budget: number | null;
+  budget_exceeded: boolean;
+  budget_excess_inr: number;
+  requires_high_value_confirm: boolean;
+}
+
+export interface GroupOrderDetail {
+  id: string;
+  public_id: string;
+  title: string;
+  status: GroupStatus;
+  restaurant: RestaurantSummary;
+  participant_limit: number;
+  ordering_deadline: string | null;
+  invite_expires_at: string | null;
+  locked_at: string | null;
+  placed_order_id: string | null;
+  placed_order_number: string | null;
+  is_host: boolean;
+  current_member_id: string | null;
+  members: GroupMemberSummary[];
+  pricing: GroupPricingBreakdown;
+  invites: GroupInviteMetadata[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface GroupSummaryListItem {
+  id: string;
+  public_id: string;
+  title: string;
+  status: GroupStatus;
+  restaurant_id: string;
+  restaurant_name: string;
+  member_count: number;
+  participant_limit: number;
+  subtotal: number;
+  is_host: boolean;
+  ordering_deadline: string | null;
+  placed_order_id: string | null;
+  updated_at: string;
+}
+
+export interface GroupInvitePreview {
+  public_id: string;
+  title: string;
+  status: GroupStatus;
+  restaurant: RestaurantSummary;
+  participant_count: number;
+  participant_limit: number;
+  ordering_deadline: string | null;
+  invite_expires_at: string;
+}
+
+export interface GroupCheckoutPreview {
+  confirmation_id: string;
+  expires_at: string;
+  restaurant_id: string;
+  restaurant_name: string;
+  items: Array<{
+    dish_id: string;
+    dish_name: string;
+    quantity: number;
+    unit_price: number;
+    line_total: number;
+  }>;
+  subtotal: number;
+  delivery_fee: number;
+  service_fee: number;
+  final_total: number;
+  delivery_address: string;
+  eta_minutes: number;
+  saved_default_budget: number | null;
+  budget_excess_inr: number;
+  requires_budget_override: boolean;
+  budget_override_approved: boolean;
+  requires_high_value_confirm: boolean;
+  high_value_approved: boolean;
+  high_value_threshold_inr: number;
+}
+
+export interface ContextualWeather {
+  available: boolean;
+  condition: "rain" | "hot" | "cold" | "cloudy" | "comfortable" | "unknown";
+  temperature_c: number | null;
+  precipitation_mm: number | null;
+  cloud_cover_pct: number | null;
+  observed_at: string | null;
+  source: "open_meteo_live" | "open_meteo_cache" | "stale_cache" | "unavailable";
+  is_stale: boolean;
+  attribution: string | null;
+  reason: string | null;
+}
+
+export interface SuggestedDish {
+  dish_id: string;
+  dish_name: string;
+  restaurant_id: string;
+  restaurant_name: string;
+  cuisine: string;
+  price_inr: number;
+  rating: number;
+  veg_type: string | null;
+  jain_friendly: boolean | null;
+  spice_level: number | null;
+  allergens: string[] | null;
+  is_available: boolean;
+  eta_minutes: number;
+  reason: string;
+}
+
+export interface ApprovalResponseLike {
+  confirmation_status: string;
+  approval_type: string;
+  approved: boolean;
+  ready_to_place: boolean;
+}
+
+export interface ContextualSuggestionsResponse {
+  city: string | null;
+  local_time: string;
+  timezone: string;
+  meal_period: "breakfast" | "lunch" | "evening_snacks" | "dinner" | "late_night";
+  meal_label: string;
+  weather: ContextualWeather;
+  applied_diet: DietType;
+  applied_budget_inr: number | null;
+  restaurants: RestaurantSummary[];
+  dishes: SuggestedDish[];
+  note: string;
 }

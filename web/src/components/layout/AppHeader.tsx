@@ -7,6 +7,7 @@ import {
   ShoppingBag,
   Sparkles,
   User,
+  Users,
 } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -21,6 +22,7 @@ import { cn } from "@/lib/utils";
 const NAV_ITEMS = [
   { to: "/genie", label: "Genie", icon: Sparkles },
   { to: "/restaurants", label: "Restaurants", icon: Compass },
+  { to: "/groups", label: "Groups", icon: Users },
   { to: "/orders", label: "Orders", icon: Package },
   { to: "/profile", label: "Profile", icon: User },
   { to: "/settings", label: "Settings", icon: Settings },

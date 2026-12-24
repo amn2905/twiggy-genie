@@ -11,8 +11,25 @@ from app.core.config import Settings
 from app.core.errors import AppError
 from app.models.catalog import Dish, Restaurant
 from app.models.user import UserProfile
-from app.utils.eta import estimate_delivery_eta
+from app.schemas.catalog import RestaurantSummary
+from app.utils.eta import EtaEstimate, estimate_delivery_eta
 from app.utils.text import normalize_allergen_list
+
+
+def to_restaurant_summary(
+    restaurant: Restaurant, *, eta: EtaEstimate | None = None
+) -> RestaurantSummary:
+    """Serialize a Restaurant ORM row into RestaurantSummary with optional ETA metadata."""
+    base = RestaurantSummary.model_validate(restaurant)
+    if eta is None:
+        return base
+    return base.model_copy(
+        update={
+            "estimated_eta_minutes": eta.eta_minutes,
+            "distance_km": eta.distance_km,
+            "eta_basis": eta.basis,
+        }
+    )
 
 
 def _total_pages(total_items: int, page_size: int) -> int:

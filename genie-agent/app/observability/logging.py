@@ -35,7 +35,7 @@ _REDACTED_KEYS = frozenset(
     }
 )
 _SECRET_VALUE_RE = re.compile(
-    r"(tg_mcp_[A-Za-z0-9_-]+|tg_conf_[A-Za-z0-9_-]+|gsk_[A-Za-z0-9_-]{16,}|sk-[A-Za-z0-9_-]{16,})"
+    r"(tg_mcp_[A-Za-z0-9_-]+|tg_conf_[A-Za-z0-9_-]+|tg_inv_[A-Za-z0-9_-]+|tg_grp_[A-Za-z0-9_-]+|gsk_[A-Za-z0-9_-]{16,}|sk-[A-Za-z0-9_-]{16,})"
 )
 
 

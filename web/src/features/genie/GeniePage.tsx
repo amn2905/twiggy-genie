@@ -19,6 +19,7 @@ import {
   Square,
   Trash2,
   User,
+  Users,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -38,14 +39,25 @@ import { Textarea } from "@/components/ui/textarea";
 import { LiveCartPanel } from "@/features/cart/LiveCartPanel";
 import { OrderPreviewCard } from "@/features/checkout/OrderPreviewCard";
 import { ToolExecutionTrace } from "@/features/genie/ToolExecutionTrace";
+import { ContextualSuggestionsPanel } from "@/features/genie/ContextualSuggestionsPanel";
+import {
+  MessageSpeakControls,
+  MicButton,
+  SpeechSettingsDialog,
+  VoiceRecordingBar,
+} from "@/features/genie/VoiceControls";
 import { authApi } from "@/lib/api/auth";
 import { ApiClientError } from "@/lib/api/client";
 import { genieApi } from "@/lib/api/genie";
+import { profileApi } from "@/lib/api/profile";
 import { cartApi } from "@/lib/api/restaurants";
+import { speechRecognitionLangTag } from "@/lib/voice/normalize";
+import { createSttAdapter } from "@/lib/voice/stt";
+import { DEFAULT_TTS_SETTINGS, speakText, stopSpeech, type TtsSettings } from "@/lib/voice/tts";
 import type { ParsedSSEEvent } from "@/lib/sse/events";
 import { useAuthStore } from "@/stores/authStore";
 import { useGenieStore, type ChatBubble, type LiveToolStep } from "@/stores/genieStore";
-import type { ConversationSummary, PreviewSummaryPayload } from "@/types/api";
+import type { ConversationSummary, LanguagePreference, PreviewSummaryPayload } from "@/types/api";
 import { cn, dietLabel, formatInr, formatRelativeTime } from "@/lib/utils";
 
 const SUGGESTED_PROMPTS = [
@@ -98,9 +110,27 @@ export function GeniePage() {
   const [renameTarget, setRenameTarget] = useState<ConversationSummary | null>(null);
   const [renameText, setRenameText] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<ConversationSummary | null>(null);
+  const [languagePref, setLanguagePref] = useState<LanguagePreference>(
+    user?.profile.preferred_language || "auto",
+  );
+  const [speechSettingsOpen, setSpeechSettingsOpen] = useState(false);
+  const [ttsSettings, setTtsSettings] = useState<TtsSettings>(DEFAULT_TTS_SETTINGS);
+  const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
+  const [sttSupported] = useState<boolean>(() => createSttAdapter().isSupported());
+  const sttRef = useRef<ReturnType<typeof createSttAdapter> | null>(null);
+  const [isListening, setIsListening] = useState(false);
+  const [interimTranscript, setInterimTranscript] = useState("");
+  const [voiceError, setVoiceError] = useState<string | null>(null);
+  const [voiceMeta, setVoiceMeta] = useState<{ mode: "text" | "voice"; confidence: number | null }>({
+    mode: "text",
+    confidence: null,
+  });
+  const [lowVoiceConfidence, setLowVoiceConfidence] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const streamGenRef = useRef(0);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const lastAssistantTextRef = useRef<string>("");
+  const lastLanguageRef = useRef<"en" | "hi" | "hinglish">("en");
 
   const genieHealthQuery = useQuery({
     queryKey: ["genie-health"],
@@ -128,8 +158,65 @@ export function GeniePage() {
   useEffect(() => {
     return () => {
       abortRef.current?.abort();
+      sttRef.current?.cancel();
+      stopSpeech();
     };
   }, []);
+
+  useEffect(() => {
+    if (user?.profile.preferred_language) {
+      setLanguagePref(user.profile.preferred_language);
+    }
+  }, [user?.profile.preferred_language]);
+
+  async function handleLanguageChange(next: LanguagePreference) {
+    setLanguagePref(next);
+    try {
+      const updated = await profileApi.update({ preferred_language: next });
+      useAuthStore.getState().setUser(updated);
+      toast.success(`Language mode: ${next}`);
+    } catch {
+      // Keep local selection active even if profile sync temporarily fails.
+    }
+  }
+
+  function startVoiceInput() {
+    setVoiceError(null);
+    setLowVoiceConfidence(false);
+    setInterimTranscript("");
+    const adapter = createSttAdapter();
+    sttRef.current = adapter;
+    setIsListening(true);
+    adapter.start(speechRecognitionLangTag(languagePref), {
+      onInterim: (text) => setInterimTranscript(text),
+      onFinal: (result) => {
+        setDraft(result.text);
+        setVoiceMeta({ mode: "voice", confidence: result.confidence });
+        setLowVoiceConfidence(result.isLowConfidence || result.hasUncertainTerms);
+      },
+      onError: (_code, msg) => {
+        setVoiceError(msg);
+        setIsListening(false);
+      },
+      onEnd: () => {
+        setIsListening(false);
+        setInterimTranscript("");
+      },
+    });
+  }
+
+  function stopVoiceInput() {
+    sttRef.current?.stop();
+    setIsListening(false);
+  }
+
+  function cancelVoiceInput() {
+    sttRef.current?.cancel();
+    setIsListening(false);
+    setInterimTranscript("");
+    setVoiceError(null);
+    setLowVoiceConfidence(false);
+  }
 
   const renameMutation = useMutation({
     mutationFn: ({ id, title }: { id: string; title: string }) =>
@@ -263,6 +350,11 @@ export function GeniePage() {
     if (!text || isStreaming) return;
 
     setDraft("");
+    const sendMode = voiceMeta.mode;
+    const sendConf = voiceMeta.confidence;
+    setVoiceMeta({ mode: "text", confidence: null });
+    setLowVoiceConfidence(false);
+    lastAssistantTextRef.current = "";
     const currentGen = ++streamGenRef.current;
     const controller = new AbortController();
     abortRef.current = controller;
@@ -306,6 +398,7 @@ export function GeniePage() {
           const chunk = String(d.content ?? "");
           if (chunk) {
             assistantStarted = true;
+            lastAssistantTextRef.current += chunk;
             appendDeltaToAssistant(assistantStreamId, chunk);
           }
           break;
@@ -442,6 +535,17 @@ export function GeniePage() {
               setActiveApproval(null);
             }
           }
+          if (typeof d.language === "string" && ["en", "hi", "hinglish"].includes(d.language)) {
+            lastLanguageRef.current = d.language as "en" | "hi" | "hinglish";
+          }
+          if (ttsSettings.autoSpeak && !ttsSettings.muted && lastAssistantTextRef.current.trim()) {
+            const msgId = typeof d.message_id === "string" ? d.message_id : assistantStreamId;
+            setSpeakingMsgId(msgId);
+            speakText(lastAssistantTextRef.current, ttsSettings, {
+              language: lastLanguageRef.current,
+              onEnd: () => setSpeakingMsgId(null),
+            });
+          }
           setAgentStatusMessage(null);
           qc.invalidateQueries({ queryKey: ["genie-conversations"] });
           break;
@@ -455,6 +559,9 @@ export function GeniePage() {
           conversation_id: convIdForTurn,
           message: text,
           client_request_id: `${Date.now()}`,
+          language_preference: languagePref,
+          input_mode: sendMode,
+          stt_confidence: sendMode === "voice" ? sendConf : null,
         },
         { signal: controller.signal, onEvent: handleEvent },
       );
@@ -617,6 +724,7 @@ export function GeniePage() {
         <nav className="space-y-1 border-t border-line pt-3" aria-label="Workspace navigation">
           {[
             { to: "/restaurants", label: "Restaurant discovery", icon: Compass },
+            { to: "/groups", label: "Group orders", icon: Users },
             { to: "/orders", label: "Order history", icon: Package },
             { to: "/profile", label: "Preferences & profile", icon: User },
             { to: "/settings", label: "Settings", icon: Settings },
@@ -707,16 +815,29 @@ export function GeniePage() {
               ) : null}
             </div>
           </div>
-          <Button
-            variant="secondary"
-            size="sm"
-            className="xl:hidden"
-            onClick={() => setMobileCartOpen(true)}
-            aria-label={`Open cart (${cartCount} items)`}
-          >
-            <ShoppingBag className="h-4 w-4" />
-            Cart ({cartCount})
-          </Button>
+          <div className="flex items-center gap-2">
+            <select
+              aria-label="Conversation language"
+              value={languagePref}
+              onChange={(e) => handleLanguageChange(e.target.value as LanguagePreference)}
+              className="h-8 rounded-lg border border-line bg-surface px-2 text-xs text-ink"
+            >
+              <option value="auto">Auto</option>
+              <option value="en">English</option>
+              <option value="hi">हिंदी</option>
+              <option value="hinglish">Hinglish</option>
+            </select>
+            <Button
+              variant="secondary"
+              size="sm"
+              className="xl:hidden"
+              onClick={() => setMobileCartOpen(true)}
+              aria-label={`Open cart (${cartCount} items)`}
+            >
+              <ShoppingBag className="h-4 w-4" />
+              Cart ({cartCount})
+            </Button>
+          </div>
         </header>
 
         {llmNotConfigured ? (
@@ -759,6 +880,8 @@ export function GeniePage() {
                     </button>
                   ))}
                 </div>
+
+                <ContextualSuggestionsPanel onAskGenie={(p) => sendMessage(p)} />
               </div>
             ) : null}
 
@@ -800,7 +923,24 @@ export function GeniePage() {
                       <ReactMarkdown>{msg.content}</ReactMarkdown>
                       {msg.streaming ? (
                         <span className="ml-1 inline-block h-3 w-1.5 animate-pulse rounded-sm bg-brand-500 align-middle" />
-                      ) : null}
+                      ) : (
+                        <MessageSpeakControls
+                          isActive={speakingMsgId === msg.id}
+                          muted={ttsSettings.muted}
+                          onSpeak={() => {
+                            setSpeakingMsgId(msg.id);
+                            speakText(msg.content, ttsSettings, {
+                              language: lastLanguageRef.current,
+                              onEnd: () => setSpeakingMsgId(null),
+                            });
+                          }}
+                          onToggleMute={() => {
+                            if (!ttsSettings.muted) stopSpeech();
+                            setTtsSettings((s) => ({ ...s, muted: !s.muted }));
+                          }}
+                          onOpenSettings={() => setSpeechSettingsOpen(true)}
+                        />
+                      )}
                     </div>
                   </div>
                 );
@@ -831,51 +971,70 @@ export function GeniePage() {
 
         {/* Chat Input */}
         <div className="shrink-0 border-t border-line bg-surface px-4 py-3">
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              sendMessage(draft);
-            }}
-            className="mx-auto flex max-w-3xl items-end gap-2"
-          >
-            <Textarea
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
-                  e.preventDefault();
-                  sendMessage(draft);
-                }
+          <div className="mx-auto max-w-3xl">
+            {(isListening || voiceError || lowVoiceConfidence) ? (
+              <VoiceRecordingBar
+                interimText={interimTranscript}
+                error={voiceError}
+                lowConfidence={lowVoiceConfidence}
+                onStop={stopVoiceInput}
+                onCancel={cancelVoiceInput}
+                onRetry={startVoiceInput}
+              />
+            ) : null}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                sendMessage(draft);
               }}
-              placeholder="Ask Genie for food, budget, ETA, or say 'preview my order'..."
-              aria-label="Message Genie"
-              rows={1}
-              className="max-h-32 resize-none"
-              disabled={isStreaming}
-            />
-            {isStreaming ? (
-              <Button
-                type="button"
-                variant="outline"
-                size="icon"
-                className="h-11 w-11 shrink-0"
-                onClick={handleStopStream}
-                aria-label="Stop generating"
-              >
-                <Square className="h-4 w-4 fill-current" />
-              </Button>
-            ) : (
-              <Button
-                type="submit"
-                size="icon"
-                className="h-11 w-11 shrink-0"
-                disabled={!draft.trim()}
-                aria-label="Send message"
-              >
-                <Send className="h-4 w-4" />
-              </Button>
-            )}
-          </form>
+              className="flex items-end gap-2"
+            >
+              <MicButton
+                supported={sttSupported}
+                listening={isListening}
+                disabled={isStreaming}
+                onStart={startVoiceInput}
+                onStop={stopVoiceInput}
+              />
+              <Textarea
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    sendMessage(draft);
+                  }
+                }}
+                placeholder="Ask Genie in English, Hindi, or Hinglish—or tap the mic to speak..."
+                aria-label="Message Genie"
+                rows={1}
+                className="max-h-32 resize-none"
+                disabled={isStreaming}
+              />
+              {isStreaming ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  className="h-11 w-11 shrink-0"
+                  onClick={handleStopStream}
+                  aria-label="Stop generating"
+                >
+                  <Square className="h-4 w-4 fill-current" />
+                </Button>
+              ) : (
+                <Button
+                  type="submit"
+                  size="icon"
+                  className="h-11 w-11 shrink-0"
+                  disabled={!draft.trim()}
+                  aria-label="Send message"
+                >
+                  <Send className="h-4 w-4" />
+                </Button>
+              )}
+            </form>
+          </div>
         </div>
       </main>
 
@@ -977,6 +1136,12 @@ export function GeniePage() {
           </div>
         </DialogContent>
       </Dialog>
+      <SpeechSettingsDialog
+        open={speechSettingsOpen}
+        onOpenChange={setSpeechSettingsOpen}
+        settings={ttsSettings}
+        onChange={setTtsSettings}
+      />
     </div>
   );
 }

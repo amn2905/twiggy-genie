@@ -108,6 +108,9 @@ async def chat_stream(
                             created_new=created_new,
                             user_message=user_message,
                             mcp_client=mcp_client,
+                            language_preference=payload.language_preference,
+                            input_mode=payload.input_mode,
+                            stt_confidence=payload.stt_confidence,
                         ):
                             if await request.is_disconnected():
                                 logger.info(

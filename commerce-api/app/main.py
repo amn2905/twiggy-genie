@@ -8,7 +8,19 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routes import auth, cart, checkout, eval as eval_routes, health, internal, orders, profile, restaurants
+from app.api.routes import (
+    auth,
+    cart,
+    checkout,
+    eval as eval_routes,
+    groups,
+    health,
+    internal,
+    orders,
+    profile,
+    restaurants,
+    suggestions,
+)
 from app.core.config import get_settings
 from app.core.errors import register_exception_handlers
 from app.core.logging import configure_logging
@@ -59,7 +71,7 @@ def create_app() -> FastAPI:
         allow_origins=settings.cors_origins,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
+        allow_headers=["Authorization", "Content-Type", "X-Request-ID", "X-Group-Member-Token"],
     )
 
     register_exception_handlers(app)
@@ -73,6 +85,8 @@ def create_app() -> FastAPI:
     app.include_router(cart.router)
     app.include_router(checkout.router)
     app.include_router(orders.router)
+    app.include_router(groups.router)
+    app.include_router(suggestions.router)
 
     return app
 

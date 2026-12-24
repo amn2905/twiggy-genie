@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 from app.utils.text import normalize_allergen_list
 
 DietType = Literal["veg", "nonveg", "jain", "eggetarian"]
+LanguagePreference = Literal["auto", "en", "hi", "hinglish"]
 
 
 class ProfileResponse(BaseModel):
@@ -26,6 +27,7 @@ class ProfileResponse(BaseModel):
     diet: DietType
     allergens: list[str]
     default_budget: int | None
+    preferred_language: LanguagePreference = "auto"
     updated_at: datetime
 
 
@@ -56,6 +58,7 @@ class RegisterRequest(BaseModel):
     diet: DietType = "veg"
     allergens: list[str] = Field(default_factory=list, max_length=30)
     default_budget: int | None = Field(default=None, gt=0, le=1000000)
+    preferred_language: LanguagePreference = "auto"
 
     @field_validator("name")
     @classmethod
@@ -116,6 +119,7 @@ class ProfileUpdateRequest(BaseModel):
     diet: DietType | None = None
     allergens: list[str] | None = Field(default=None, max_length=30)
     default_budget: int | None = Field(default=None, gt=0, le=1000000)
+    preferred_language: LanguagePreference | None = None
 
     @field_validator("name")
     @classmethod
@@ -194,6 +198,7 @@ class InternalResolveTokenResponse(BaseModel):
     city: str | None
     default_budget: int | None
     default_address: str | None
+    preferred_language: LanguagePreference = "auto"
     lat: float | None
     lng: float | None
 

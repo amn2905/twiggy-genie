@@ -11,11 +11,17 @@ import { OrdersPage } from "@/features/orders/OrdersPage";
 import { OrderDetailPage } from "@/features/orders/OrderDetailPage";
 import { ProfilePage } from "@/features/profile/ProfilePage";
 import { SettingsPage } from "@/features/profile/SettingsPage";
+import { GroupsListPage } from "@/features/groups/GroupsListPage";
+import { CreateGroupPage } from "@/features/groups/CreateGroupPage";
+import { GroupRoomPage } from "@/features/groups/GroupRoomPage";
+import { JoinGroupPage } from "@/features/groups/JoinGroupPage";
 
 export const router = createBrowserRouter([
   { path: "/", element: <LandingPage /> },
   { path: "/login", element: <LoginPage /> },
   { path: "/register", element: <RegisterPage /> },
+  { path: "/group/:publicId/join", element: <JoinGroupPage /> },
+  { path: "/group/:publicId", element: <GroupRoomPage /> },
   {
     element: <ProtectedRoute />,
     children: [
@@ -23,6 +29,8 @@ export const router = createBrowserRouter([
       { path: "/genie", element: <GeniePage /> },
       { path: "/restaurants", element: <RestaurantsPage /> },
       { path: "/restaurants/:restaurantId", element: <RestaurantMenuPage /> },
+      { path: "/groups", element: <GroupsListPage /> },
+      { path: "/groups/create", element: <CreateGroupPage /> },
       { path: "/orders", element: <OrdersPage /> },
       { path: "/orders/:orderId", element: <OrderDetailPage /> },
       { path: "/profile", element: <ProfilePage /> },

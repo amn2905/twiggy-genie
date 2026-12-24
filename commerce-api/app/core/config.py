@@ -89,6 +89,19 @@ class Settings(BaseSettings):
         default=15, alias="ETA_FALLBACK_TRAVEL_MINUTES", ge=1, le=180
     )
 
+    # Weather adapter (Open-Meteo free non-commercial API, CC BY 4.0 attribution; no API key required)
+    weather_enabled: bool = Field(default=True, alias="WEATHER_ENABLED")
+    weather_provider: str = Field(default="open_meteo", alias="WEATHER_PROVIDER")
+    open_meteo_base_url: str = Field(
+        default="https://api.open-meteo.com/v1/forecast", alias="OPEN_METEO_BASE_URL"
+    )
+    weather_timeout_seconds: float = Field(
+        default=4.0, alias="WEATHER_TIMEOUT_SECONDS", gt=0.5, le=30.0
+    )
+    weather_cache_ttl_seconds: int = Field(
+        default=900, alias="WEATHER_CACHE_TTL_SECONDS", ge=30, le=86400
+    )
+
     # Order status simulator (simulation timings, not real restaurant SLAs)
     order_sim_enabled: bool = Field(default=True, alias="ORDER_SIM_ENABLED")
     order_sim_poll_seconds: float = Field(default=5.0, alias="ORDER_SIM_POLL_SECONDS", gt=0.5, le=300.0)

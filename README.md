@@ -2,7 +2,7 @@
 
 AI-powered food ordering platform built with **three independently runnable backend services** (`commerce-api`, `mcp-server`, `genie-agent`), a standalone **React + Vite** web application (`web`), and **PostgreSQL 18.6** (Docker locally, Neon-compatible in production).
 
-> **Current Status:** All four application components (`postgres`, `commerce-api`, `mcp-server`, `genie-agent`, and `web`) are implemented (`32/32` Commerce API tests, `8/8` MCP server tests, `10 passed, 1 skipped` Genie Agent tests, and `11/11` frontend Vitest tests passing). Live LLM provider verification remains pending until a real `GENIE_LLM_API_KEY` is configured in `.env`.
+> **Current Status:** All platform components (`postgres`, `commerce-api`, `mcp-server`, `genie-agent`, `web`, and `evaluations`) are implemented with Groq Cloud live LLM integration, natural-language voice ordering (STT/TTS), English/Hindi/Hinglish conversations, collaborative group ordering via hashed invite links, and Open-Meteo weather + time-of-day recommendations.
 
 ## Services Overview
 
@@ -24,7 +24,8 @@ AI-powered food ordering platform built with **three independently runnable back
 - [evaluations/README.md](evaluations/README.md) — Isolated `docker-compose.eval.yml` evaluation framework, 40-intent runner, adversarial Tests A–F, performance suite, and honest report outputs
 - [docs/MCP_INTEGRATION.md](docs/MCP_INTEGRATION.md) — MCP authentication flow, approval security, canonical error codes, and quickstart
 - [docs/DATASET_SCHEMA.md](docs/DATASET_SCHEMA.md) — Verified analysis of `twiggy_genie_v1` (120 restaurants, 3,000 dishes, 40 intents, 8 prompt injections, 9 closed restaurants)
-- [docs/DATABASE_DESIGN.md](docs/DATABASE_DESIGN.md) — PostgreSQL schema (12 tables including `mcp_tokens` and `revoked_tokens`), constraints, indexes, and ER diagram
+- [docs/ADVANCED_CONVERSATIONAL_FEATURES.md](docs/ADVANCED_CONVERSATIONAL_FEATURES.md) — Unrestricted NLU, Hinglish/Hindi support, voice STT/TTS, group ordering & invite security, Open-Meteo weather + time recommendations, and known limitations
+- [docs/DATABASE_DESIGN.md](docs/DATABASE_DESIGN.md) — PostgreSQL schema (`public` including `group_orders`, `group_order_members`, `group_order_items`, `group_order_invites`, and `user_profiles.preferred_language`, plus `genie` schema)
 - [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) — Detailed delivery and verification plan
 - [.env.example](.env.example) — Environment variable template for local Compose and production deployments
 
@@ -65,7 +66,9 @@ See [commerce-api/README.md](commerce-api/README.md) for request/response schema
 - **Authentication & Tokens:** `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout` (real JWT `jti` revocation), `GET /api/auth/me`, `POST /api/auth/mcp-tokens`, `GET /api/auth/mcp-tokens`, `DELETE /api/auth/mcp-tokens/{token_id}`
 - **Internal Resolver (hidden from OpenAPI):** `POST /internal/auth/resolve-mcp-token` (requires `X-Internal-Service-Secret`)
 - **Automated Evaluation Token:** `POST /api/eval/token` (exact `{"token": "..."}` response; creates a fresh isolated user per call supporting `veg`, `jain`, `eggetarian`, `nonveg`)
-- **Profile:** `GET /api/profile`, `PATCH /api/profile`
+- **Profile:** `GET /api/profile`, `PATCH /api/profile` (includes `preferred_language`: `auto|en|hi|hinglish`)
+- **Group Orders (hashed invites & scoped member tokens):** `POST /api/groups`, `GET /api/groups`, `GET /api/groups/{ref}`, `POST /api/groups/{ref}/invite-preview`, `POST /api/groups/{ref}/invite`, `DELETE /api/groups/{ref}/invite/{invite_id}`, `POST /api/groups/{ref}/join`, `DELETE /api/groups/{ref}/members/{member_id}`, `POST/PATCH/DELETE /api/groups/{ref}/items*`, `POST /api/groups/{ref}/lock`, `POST /api/groups/{ref}/cancel`, `POST /api/groups/{ref}/checkout/{preview,approve-budget-override,approve-high-value,confirm}`, `GET /api/groups/{ref}/events` (SSE)
+- **Contextual Suggestions (Open-Meteo + local meal period):** `GET /api/suggestions` (proxied by Genie at `GET /api/genie/suggestions`)
 - **Catalog & ETA Search:** `GET /api/restaurants`, `GET /api/restaurants/{restaurant_id}`, `GET /api/restaurants/{restaurant_id}/menu`
 - **Cart (single active restaurant per user):** `GET /api/cart`, `POST /api/cart/items`, `PATCH /api/cart/items/{item_id}`, `DELETE /api/cart/items/{item_id}`, `DELETE /api/cart`
 - **Checkout & Dual Approvals:** `POST /api/checkout/preview`, `POST /api/checkout/confirmations/{confirmation_id}/approve-budget-override`, `POST /api/checkout/confirmations/{confirmation_id}/approve-high-value`, `POST /api/checkout/place-order`

@@ -22,6 +22,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.database.base import Base, TimestampMixin, utc_now
 
 ALLOWED_USER_DIETS = ("veg", "nonveg", "jain", "eggetarian")
+ALLOWED_LANGUAGES = ("auto", "en", "hi", "hinglish")
 
 
 class User(TimestampMixin, Base):
@@ -62,6 +63,10 @@ class UserProfile(TimestampMixin, Base):
             name="diet_allowed",
         ),
         CheckConstraint(
+            "preferred_language IN ('auto', 'en', 'hi', 'hinglish')",
+            name="preferred_language_allowed",
+        ),
+        CheckConstraint(
             "default_budget IS NULL OR default_budget > 0",
             name="default_budget_positive",
         ),
@@ -95,6 +100,9 @@ class UserProfile(TimestampMixin, Base):
         JSONB, nullable=False, default=list, server_default="[]"
     )
     default_budget: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    preferred_language: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="auto", server_default="auto"
+    )
 
     user: Mapped["User"] = relationship(back_populates="profile")
 

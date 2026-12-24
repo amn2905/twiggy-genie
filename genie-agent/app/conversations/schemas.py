@@ -5,6 +5,8 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -14,6 +16,9 @@ class ChatStreamRequest(BaseModel):
     conversation_id: uuid.UUID | None = None
     message: str = Field(min_length=1, max_length=10000)
     client_request_id: str | None = Field(default=None, max_length=64)
+    language_preference: Literal["auto", "en", "hi", "hinglish"] | None = None
+    input_mode: Literal["text", "voice"] = "text"
+    stt_confidence: float | None = Field(default=None, ge=0.0, le=1.0)
 
 
 class ConversationSummary(BaseModel):

@@ -82,6 +82,7 @@ def register_user(
         diet=payload.diet,
         allergens=payload.allergens,
         default_budget=payload.default_budget,
+        preferred_language=payload.preferred_language,
     )
     session.add_all([user, profile])
     try:
@@ -193,6 +194,8 @@ def update_user_profile(
         profile.allergens = updates["allergens"]
     if "default_budget" in updates:
         profile.default_budget = updates["default_budget"]
+    if "preferred_language" in updates and updates["preferred_language"] is not None:
+        profile.preferred_language = updates["preferred_language"]
 
     session.commit()
     session.refresh(user)
@@ -295,6 +298,7 @@ def build_internal_resolve_response(
         city=profile.city,
         default_budget=profile.default_budget,
         default_address=profile.default_address,
+        preferred_language=profile.preferred_language,
         lat=profile.lat,
         lng=profile.lng,
     )

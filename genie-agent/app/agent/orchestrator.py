@@ -14,10 +14,12 @@ from sqlalchemy.orm import Session
 
 from app.agent.confirmation_gate import (
     GateDecision,
-    classify_gate_reply,
+    classify_semantic_gate_reply,
     is_bare_affirmative,
 )
+from app.agent.context import update_context_from_tool_result
 from app.agent.intent_parser import parse_intent
+from app.agent.language import resolve_response_language
 from app.agent.planner import check_clarification_needed
 from app.agent.prompts import build_system_prompt
 from app.agent.safety import (
@@ -126,12 +128,39 @@ class GenieOrchestrator:
         created_new: bool,
         user_message: str,
         mcp_client: TwiggyMcpClient,
+        language_preference: str | None = None,
+        input_mode: str = "text",
+        stt_confidence: float | None = None,
     ) -> AsyncIterator[tuple[str, dict[str, Any]]]:
         started = time.perf_counter()
         total_input_tokens: int | None = None
         total_output_tokens: int | None = None
         tool_call_count = 0
         assistant_chunks: list[str] = []
+
+        existing_ctx = dict(conversation.context_json or {})
+        effective_lang_pref = (
+            language_preference
+            if language_preference in {"auto", "en", "hi", "hinglish"}
+            else (
+                user.preferred_language
+                if user.preferred_language in {"auto", "en", "hi", "hinglish"}
+                else "auto"
+            )
+        )
+        prev_lang = existing_ctx.get("last_detected_language")
+        response_language = resolve_response_language(
+            user_message,
+            preferred=effective_lang_pref,  # type: ignore[arg-type]
+            previous_detected=prev_lang if prev_lang in {"en", "hi", "hinglish"} else None,
+        )
+        if existing_ctx.get("last_detected_language") != response_language:
+            repo.update_conversation_state(
+                self.db,
+                conversation,
+                state=conversation.state,
+                context_updates={"last_detected_language": response_language},
+            )
 
         if created_new:
             yield make_sse_event(
@@ -193,6 +222,7 @@ class GenieOrchestrator:
                     "message_id": str(msg.id),
                     "state": conversation.state,
                     "status": "completed",
+                    "language": response_language,
                     "tool_calls": tool_call_count,
                     "latency_ms": elapsed_ms,
                     "usage": {
@@ -218,7 +248,13 @@ class GenieOrchestrator:
             repo.update_conversation_state(self.db, conversation, state=ConversationState.IDLE)
 
         if pending is not None:
-            decision = classify_gate_reply(user_message, state=pending.approval_state)
+            decision, gate_reason = await classify_semantic_gate_reply(
+                user_message,
+                state=pending.approval_state,
+                llm_provider=self.llm,
+                input_mode=input_mode,
+                stt_confidence=stt_confidence,
+            )
             if decision == GateDecision.DECLINE:
                 pending.approval_state = "INVALIDATED"
                 self.db.commit()
@@ -486,15 +522,21 @@ class GenieOrchestrator:
                     return
 
             # Ambiguous response while waiting at a gate: stay safe and ask clearly.
-            if pending.approval_state == ConversationState.AWAITING_BUDGET_APPROVAL:
-                q = "Please reply clearly with **approve budget** to approve the one-time budget override, or **cancel** to discard."
+            final_amt = pending.preview_summary.get("final_total_inr", 0)
+            if gate_reason == "low_stt_confidence":
+                q = (
+                    f"I wasn't sure I heard your confirmation clearly (order total: **₹{final_amt}**). "
+                    "Please repeat clearly or use the confirmation button below."
+                )
+            elif pending.approval_state == ConversationState.AWAITING_BUDGET_APPROVAL:
+                q = "Please reply clearly to approve the one-time budget override, or say cancel to discard."
             elif pending.approval_state == ConversationState.AWAITING_HIGH_VALUE_APPROVAL:
-                q = "Please reply clearly with **approve high-value** to approve this order above ₹2,000, or **cancel** to discard."
+                q = f"Please reply clearly to approve this order above ₹2,000 (total **₹{final_amt}**), or say cancel to discard."
             else:
-                q = "Please reply clearly with **confirm** to place your order, or **cancel** to discard."
-            yield make_sse_event("clarification.required", {"question": q, "state": pending.approval_state})
+                q = f"Please reply clearly to confirm placing your order for **₹{final_amt}**, or say cancel to discard."
+            yield make_sse_event("clarification.required", {"question": q, "state": pending.approval_state, "reason": gate_reason})
             yield make_sse_event("message.delta", {"content": q})
-            yield _finish_assistant(q, metadata={"gate_decision": "AMBIGUOUS"})
+            yield _finish_assistant(q, metadata={"gate_decision": "AMBIGUOUS", "gate_reason": gate_reason})
             return
 
         # --- Step 2: Bare affirmative with NO pending preview ---
@@ -765,7 +807,15 @@ class GenieOrchestrator:
             self.db, conversation_id=conversation.id, limit=self.settings.max_history_messages
         )
         llm_messages: list[ChatMessage] = [
-            ChatMessage(role="system", content=build_system_prompt(user, conversation_state=conversation.state))
+            ChatMessage(
+                role="system",
+                content=build_system_prompt(
+                    user,
+                    conversation_state=conversation.state,
+                    response_language=response_language,
+                    context_json=conversation.context_json,
+                ),
+            )
         ]
         for row in history_rows:
             if row.role in {"user", "assistant"}:
@@ -942,6 +992,15 @@ class GenieOrchestrator:
                     "tool.completed",
                     {"tool": tc.name, "status": "success", "result_summary": summary_text},
                 )
+
+                # Update structured conversation context for natural follow-up references.
+                updated_ctx = update_context_from_tool_result(
+                    conversation.context_json, tc.name, result.payload
+                )
+                if updated_ctx != (conversation.context_json or {}):
+                    repo.update_conversation_state(
+                        self.db, conversation, state=conversation.state, context_updates=updated_ctx
+                    )
 
                 conf_ref: str | None = None
                 if tc.name == "add_to_cart":

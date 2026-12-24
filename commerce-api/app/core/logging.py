@@ -12,7 +12,9 @@ from typing import Any
 
 request_id_ctx: ContextVar[str | None] = ContextVar("request_id", default=None)
 
-_SECRET_VALUE_RE = re.compile(r"(tg_mcp_[A-Za-z0-9_-]+|tg_conf_[A-Za-z0-9_-]+|sk-[A-Za-z0-9_-]{16,})")
+_SECRET_VALUE_RE = re.compile(
+    r"(tg_mcp_[A-Za-z0-9_-]+|tg_conf_[A-Za-z0-9_-]+|tg_inv_[A-Za-z0-9_-]+|tg_grp_[A-Za-z0-9_-]+|gsk_[A-Za-z0-9_-]{16,}|sk-[A-Za-z0-9_-]{16,})"
+)
 
 
 def scrub_text(text: str) -> str:
@@ -49,6 +51,10 @@ _REDACTED_KEYS = frozenset(
         "x-internal-service-secret",
         "confirmation_id",
         "confirmation_id_hash",
+        "invite_token",
+        "invite_token_hash",
+        "member_token",
+        "access_token_hash",
         "database_url",
     }
 )

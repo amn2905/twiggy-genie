@@ -26,6 +26,9 @@ JWT_ISSUER = "twiggy-commerce-api"
 JWT_AUDIENCE = "twiggy-commerce-api"
 MCP_TOKEN_PREFIX = "tg_mcp_"
 CONFIRMATION_PREFIX = "tg_conf_"
+GROUP_INVITE_PREFIX = "tg_inv_"
+GROUP_MEMBER_PREFIX = "tg_grp_"
+GROUP_PUBLIC_PREFIX = "grp_"
 
 
 def hash_password(password: str) -> str:
@@ -81,6 +84,23 @@ def generate_confirmation_id() -> tuple[str, str]:
     """Generate a raw single-use confirmation ID and its SHA-256 digest."""
     raw = generate_opaque_secret(prefix=CONFIRMATION_PREFIX, nbytes=32)
     return raw, sha256_hex(raw)
+
+
+def generate_group_invite_token() -> tuple[str, str]:
+    """Generate a raw group-invite token and its SHA-256 digest."""
+    raw = generate_opaque_secret(prefix=GROUP_INVITE_PREFIX, nbytes=32)
+    return raw, sha256_hex(raw)
+
+
+def generate_group_member_token() -> tuple[str, str]:
+    """Generate a scoped guest/member group token and its SHA-256 digest."""
+    raw = generate_opaque_secret(prefix=GROUP_MEMBER_PREFIX, nbytes=32)
+    return raw, sha256_hex(raw)
+
+
+def generate_group_public_id() -> str:
+    """Generate an unguessable URL-safe public identifier for a group order."""
+    return f"{GROUP_PUBLIC_PREFIX}{secrets.token_urlsafe(9)}"
 
 
 def create_access_token(
