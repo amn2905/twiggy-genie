@@ -137,10 +137,10 @@ class OpenAICompatibleProvider(LLMProvider):
         temperature: float,
         max_tokens: int,
     ) -> AsyncIterator[LLMStreamEvent]:
-        if not self._api_key or "replace_with" in self._api_key.lower():
+        if not self._api_key or "replace_with" in self._api_key.lower() or "placeholder" in self._api_key.lower():
             raise LLMProviderError(
                 "LLM_NOT_CONFIGURED",
-                "LLM API key is not configured. Set GENIE_LLM_API_KEY in .env.",
+                "LLM API key is not configured. Set GENIE_LLM_API_KEY (or LLM_API_KEY) in .env.",
             )
 
         payload: dict[str, Any] = {

@@ -513,3 +513,33 @@ async def test_rate_limiter_and_verified_cost_only() -> None:
     assert estimate_cost_usd(cfg_priced, input_tokens=1_000_000, output_tokens=500_000) == 0.45
     assert estimate_cost_usd(cfg_priced, input_tokens=None, output_tokens=500) is None
     await asyncio.sleep(0)
+
+
+def test_empty_genie_llm_alias_falls_back_to_llm_alias(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GENIE_LLM_PROVIDER", "")
+    monkeypatch.setenv("LLM_PROVIDER", "openai_compatible")
+    monkeypatch.setenv("GENIE_LLM_BASE_URL", "   ")
+    monkeypatch.setenv("LLM_BASE_URL", "https://api.groq.com/openai/v1")
+    monkeypatch.setenv("GENIE_LLM_API_KEY", "")
+    monkeypatch.setenv("LLM_API_KEY", "gsk_fallbacktest123456789012")
+    monkeypatch.setenv("GENIE_LLM_MODEL", "")
+    monkeypatch.setenv("LLM_MODEL", "openai/gpt-oss-120b")
+    monkeypatch.setenv("GENIE_LLM_TIMEOUT", "")
+    monkeypatch.setenv("LLM_TIMEOUT_SECONDS", "45")
+    cfg = Settings(
+        DATABASE_URL="postgresql+psycopg://u:p@localhost:5432/twiggy_genie_test",
+        GENIE_ENCRYPTION_KEY=make_test_fernet_key(),
+    )
+    assert cfg.llm_configured is True
+    assert cfg.llm_provider == "openai_compatible"
+    assert cfg.llm_base_url == "https://api.groq.com/openai/v1"
+    assert cfg.llm_model == "openai/gpt-oss-120b"
+    assert cfg.llm_timeout_seconds == 45.0
+
+    # Placeholder value must still be treated as not configured.
+    monkeypatch.setenv("GENIE_LLM_API_KEY", "replace_with_your_llm_api_key")
+    cfg_ph = Settings(
+        DATABASE_URL="postgresql+psycopg://u:p@localhost:5432/twiggy_genie_test",
+        GENIE_ENCRYPTION_KEY=make_test_fernet_key(),
+    )
+    assert cfg_ph.llm_configured is False

@@ -3,10 +3,54 @@
 from __future__ import annotations
 
 from functools import lru_cache
-from typing import Annotated
+from typing import Annotated, Any
 
 from pydantic import AliasChoices, Field, field_validator
-from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+from pydantic_settings import (
+    BaseSettings,
+    InitSettingsSource,
+    NoDecode,
+    PydanticBaseSettingsSource,
+    SettingsConfigDict,
+)
+
+
+_LLM_ALIAS_NAMES = frozenset(
+    {
+        "genie_llm_provider",
+        "genie_llm_base_url",
+        "genie_llm_api_key",
+        "genie_llm_model",
+        "genie_llm_temperature",
+        "genie_llm_max_tokens",
+        "genie_llm_timeout",
+        "llm_provider",
+        "llm_base_url",
+        "llm_api_key",
+        "llm_model",
+        "llm_temperature",
+        "llm_max_tokens",
+        "llm_timeout_seconds",
+    }
+)
+
+
+def _strip_blank_llm_entries(source: dict[str, Any]) -> dict[str, Any]:
+    return {
+        k: v
+        for k, v in source.items()
+        if not (
+            str(k).lower() in _LLM_ALIAS_NAMES
+            and (v is None or (isinstance(v, str) and not v.strip()))
+        )
+    }
+
+
+def _strip_blank_env_source(src: PydanticBaseSettingsSource) -> PydanticBaseSettingsSource:
+    env_vars = getattr(src, "env_vars", None)
+    if isinstance(env_vars, dict):
+        src.env_vars = _strip_blank_llm_entries(env_vars)
+    return src
 
 
 def normalize_database_url(url: str) -> str:
@@ -26,6 +70,7 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
         case_sensitive=False,
+        env_ignore_empty=True,
     )
 
     service_name: str = "Genie Agent API"
@@ -118,10 +163,31 @@ class Settings(BaseSettings):
             return url[:-4]
         return url
 
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        if isinstance(init_settings, InitSettingsSource):
+            init_settings = InitSettingsSource(
+                settings_cls, _strip_blank_llm_entries(init_settings.init_kwargs)
+            )
+        return (
+            init_settings,
+            _strip_blank_env_source(env_settings),
+            _strip_blank_env_source(dotenv_settings),
+            file_secret_settings,
+        )
+
     @property
     def llm_configured(self) -> bool:
         key = self.llm_api_key.strip()
-        return bool(key) and "replace_with" not in key.lower()
+        low = key.lower()
+        return bool(key) and "replace_with" not in low and "placeholder" not in low
 
     @field_validator("database_url")
     @classmethod
