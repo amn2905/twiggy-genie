@@ -21,7 +21,8 @@ from app.api.routes import (
     restaurants,
     suggestions,
 )
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
+from app.core.rate_limit import DistributedRateLimiter
 from app.core.errors import register_exception_handlers
 from app.core.logging import configure_logging
 from app.core.middleware import RequestContextMiddleware
@@ -53,25 +54,34 @@ async def lifespan(_app: FastAPI):
 def create_app() -> FastAPI:
     """Build and configure the FastAPI application instance."""
     settings = get_settings()
+    settings.validate_production_safety()
     configure_logging(settings.log_level)
+    rate_limiter = DistributedRateLimiter(settings.redis_url, key_prefix="twiggy:api:rl")
 
     app = FastAPI(
         title=settings.app_name,
         version=settings.app_version,
         description=(
-            "Authoritative PostgreSQL-backed commerce API for Twiggy Genie "
-            "(Phase 2: auth, profiles, MCP/eval tokens, guardrails, cart, checkout, orders, simulator)."
+            "Authoritative PostgreSQL-backed commerce API for Twiggy Genie: "
+            "auth, profiles, MCP/eval tokens, guardrails, cart, checkout, orders, groups, and suggestions."
         ),
         lifespan=lifespan,
     )
+    app.state.rate_limiter = rate_limiter
 
-    app.add_middleware(RequestContextMiddleware)
+    app.add_middleware(RequestContextMiddleware, settings=settings, rate_limiter=rate_limiter)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        allow_headers=["Authorization", "Content-Type", "X-Request-ID", "X-Group-Member-Token"],
+        allow_headers=[
+            "Authorization",
+            "Content-Type",
+            "X-Request-ID",
+            "X-CSRF-Token",
+            "X-Group-Member-Token",
+        ],
     )
 
     register_exception_handlers(app)

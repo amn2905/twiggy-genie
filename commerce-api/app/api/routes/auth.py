@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import secrets
 import uuid
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Response, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import (
@@ -37,14 +38,46 @@ from app.services.auth_service import (
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 
+def _set_auth_cookies(response: Response, access_token: str, settings: Settings) -> None:
+    if not settings.cookie_auth_enabled:
+        return
+    max_age = settings.jwt_access_token_expire_minutes * 60
+    csrf_token = secrets.token_urlsafe(24)
+    response.set_cookie(
+        key=settings.cookie_access_name,
+        value=access_token,
+        max_age=max_age,
+        httponly=True,
+        secure=settings.cookie_secure,
+        samesite=settings.cookie_samesite,  # type: ignore[arg-type]
+        path="/",
+    )
+    response.set_cookie(
+        key=settings.cookie_csrf_name,
+        value=csrf_token,
+        max_age=max_age,
+        httponly=False,
+        secure=settings.cookie_secure,
+        samesite=settings.cookie_samesite,  # type: ignore[arg-type]
+        path="/",
+    )
+
+
+def _clear_auth_cookies(response: Response, settings: Settings) -> None:
+    response.delete_cookie(key=settings.cookie_access_name, path="/")
+    response.delete_cookie(key=settings.cookie_csrf_name, path="/")
+
+
 @router.post("/register", response_model=AuthTokenResponse, status_code=status.HTTP_201_CREATED)
 def register(
     payload: RegisterRequest,
+    response: Response,
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> AuthTokenResponse:
-    """Register a new user + dietary profile in one transaction and issue a JWT."""
+    """Register a new user + dietary profile in one transaction and issue a JWT + HttpOnly cookie."""
     user, access_token, expires_at = register_user(db, payload, settings)
+    _set_auth_cookies(response, access_token, settings)
     return AuthTokenResponse(
         access_token=access_token,
         expires_at=expires_at,
@@ -55,11 +88,13 @@ def register(
 @router.post("/login", response_model=AuthTokenResponse, status_code=status.HTTP_200_OK)
 def login(
     payload: LoginRequest,
+    response: Response,
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> AuthTokenResponse:
-    """Authenticate an existing user with Argon2id and return a JWT."""
+    """Authenticate an existing user with Argon2id and return a JWT + HttpOnly cookie."""
     user, access_token, expires_at = authenticate_user(db, payload, settings)
+    _set_auth_cookies(response, access_token, settings)
     return AuthTokenResponse(
         access_token=access_token,
         expires_at=expires_at,
@@ -69,16 +104,19 @@ def login(
 
 @router.post("/logout", response_model=LogoutResponse, status_code=status.HTTP_200_OK)
 def logout(
+    response: Response,
     ctx: JwtAuthContext = Depends(get_current_jwt_context),
     db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
 ) -> LogoutResponse:
-    """Revoke the current JWT jti server-side so subsequent requests are rejected."""
+    """Revoke the current JWT jti server-side and clear auth/CSRF cookies."""
     revoked_at = revoke_jwt_token(
         db,
         user_id=ctx.user.id,
         jti=ctx.jti,
         expires_at=ctx.expires_at,
     )
+    _clear_auth_cookies(response, settings)
     return LogoutResponse(revoked_at=revoked_at)
 
 

@@ -1,34 +1,29 @@
 # Twiggy Genie — Voice STT/TTS & Hinglish QA Report
 
-- **Raw Data:** [qa/results/voice_results.json](results/voice_results.json)
-- **Physical Hardware Verification:** **NOT COMPLETED** (automated headless Chromium probe only — human testing on real desktop/mobile microphones and speakers is required before production approval).
+- **Automated Probe Data:** [qa/results/voice_results.json](results/voice_results.json)
+- **Physical Hardware Gate Status:** **`PENDING MANUAL HARDWARE EXECUTION`** *(do NOT mark passed using headless Chromium results)*
 
-## 1. Automated Unit & Security Checks
+## 1. Verified Automated Checks (Non-Hardware)
 
-- `web/src/lib/voice/voice.test.ts` (**5 passed**): transcript normalization (`"rupees 300"` → `"₹300"`, filler collapse, preserving negation/quantities/allergens, `<0.70` confidence flagging).
-- `genie-agent/tests/test_nlu_voice_multilingual.py` (**3 passed**):
-  - Language detection across English, Devanagari Hindi, Roman Hindi/Hinglish, explicit preference overrides, and mid-conversation switching.
-  - Semantic confirmation gate fails closed (`AMBIGUOUS`) on `stt_confidence < 0.70`, **missing `stt_confidence=None` (`QA-007` fix)**, hedged/edit clauses, wrong-scope replies, low model confidence, and LLM errors.
+- `web/src/lib/voice/voice.test.ts` (**5/5 PASS** on `vitest v4.1.12`): filler cleanup, `"rupees 300"` → `"₹300"`, strict preservation of negation/quantities/allergens, `<0.70` confidence flagging.
+- `genie-agent/tests/test_nlu_voice_multilingual.py` (**3/3 PASS**): English/Hindi/Hinglish detection, switching, semantic confirmation gate fail-closed on `stt_confidence < 0.70`, **missing `stt_confidence=None` (`QA-007`)**, hedged/edit replies, wrong-scope approvals, and LLM failures.
+- **Headless Chromium Capability Probe (Windows host):** `SpeechRecognition: true`, `speechSynthesis: true`, `8` voices (`Microsoft Heera - English (India)`, `Microsoft Ravi - English (India)`), **`0` `hi-IN` Devanagari Hindi voices installed**.
+- **Live Groq Hinglish Probe (`openai/gpt-oss-120b`):** `"Yaar kuch teekha veg khana hai, 300 se kam aur peanuts nahi"` → `search_restaurants` + `get_menu`, `errors: []`, `language: "hinglish"`, `4,296.27 ms`, `15,486` in / `2,260` out tokens; returned 3 veg peanut-free dishes under ₹300 (opened with `"Sure!"`).
 
-## 2. Browser Capability Probe (Headless Chromium on Windows)
+## 2. Manual Physical Hardware Acceptance Matrix
 
-| Capability | Result | Details |
-| --- | --- | --- |
-| `SpeechRecognition` / `webkitSpeechRecognition` | `true` | Supported in Chromium (not universally in Firefox/Safari) |
-| `speechSynthesis` | `true` | `8` OS voices detected |
-| Indian English (`en-IN`) voices | `2` | `Microsoft Heera - English (India)`, `Microsoft Ravi - English (India)` |
-| Devanagari Hindi (`hi-IN`) voices | **`0`** | None installed on this Windows host |
-| Physical mic / speaker hardware | **`false`** | **Manual human QA required** |
+Execute on real devices with physical microphones and speakers; replace `PENDING` with actual outcome, browser version, OS version, and notes.
 
-## 3. Live Groq Hinglish Probe (`openai/gpt-oss-120b`)
-
-- **Input:** `"Yaar kuch teekha veg khana hai, 300 se kam aur peanuts nahi"`
-- **MCP Tool Calls:** `search_restaurants`, `get_menu` (real Streamable HTTP `/mcp`)
-- **Result:** `errors: []`, `language: "hinglish"`, `latency_ms: 4296.27 ms`, `15,486` input / `2,260` output tokens. Returned 3 verified veg, peanut-free dishes under ₹300 (`Kadai Paneer` ₹272 spice 4, `Chole Bhature` ₹272 spice 3, `Aloo Paratha` ₹272 spice 3).
-- **Documented nuance:** Reply opened with `"Sure!"` before continuing naturally in Hinglish (`auto`-mode opening word drift).
-
-## 4. Remaining Manual Voice Checklist
-
-- [ ] Chrome & Edge real microphone capture, permission grant/deny, cancel, silence timeout (`30s`), and mic disconnect.
-- [ ] Real noisy-environment confirmation attempt (verify low confidence blocks authorization).
-- [ ] TTS playback, pause, resume, stop, mute, speed (`0.7×–1.4×`), and `hi-IN` voice quality on Android/iOS/Windows with Hindi voice pack installed.
+| Device / Browser | Scenario | Expected Behavior | Status |
+| --- | --- | --- | --- |
+| Desktop Chrome (`__`) | Mic permission grant & deny | Indicator shows listening on grant; clear message on deny; zero crash | PENDING MANUAL HARDWARE |
+| Desktop Chrome (`__`) | English (`en-IN`) ordering + edit before send | Transcript populates input; user edits text before submitting | PENDING MANUAL HARDWARE |
+| Desktop Chrome (`__`) | Hindi (`hi-IN`), Roman Hindi, Hinglish, mixed | Semantic constraints (veg/peanuts/budget) survive accurately | PENDING MANUAL HARDWARE |
+| Desktop Chrome (`__`) | Background noise & incorrect recognition | Low/missing confidence forces clarification; never authorizes order | PENDING MANUAL HARDWARE |
+| Desktop Chrome (`__`) | TTS play, pause, resume, stop, mute, auto-read | Controls work smoothly; auto-read stays off until opted in | PENDING MANUAL HARDWARE |
+| Desktop Edge (`__`) | Push-to-talk STT + TTS + `en-IN`/`hi-IN` voices | Matches Chrome; unavailable Hindi voice falls back gracefully | PENDING MANUAL HARDWARE |
+| Android Chrome (`__`) | Mobile mic capture, stop, `30s` timeout, cancel | Single utterance only; no background recording after exit | PENDING MANUAL HARDWARE |
+| Android Chrome (`__`) | Mixed Hinglish speech + spoken confirmation gate | Ambiguous/noisy speech never triggers `place_order` | PENDING MANUAL HARDWARE |
+| iOS Safari (`__`) | SpeechRecognition / fallback & TTS voice picker | Graceful text fallback if unsupported; no unhandled error | PENDING MANUAL HARDWARE |
+| Unsupported browser (e.g., Firefox) | Mic button state & optional `VITE_STT_ENDPOINT` | Honest unsupported notice; text input unaffected | PENDING MANUAL HARDWARE |
+| Any device | Mic disconnect mid-capture | Error banner + clean reset to idle state | PENDING MANUAL HARDWARE |

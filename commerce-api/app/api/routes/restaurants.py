@@ -1,4 +1,4 @@
-"""Restaurant and menu endpoints backed by PostgreSQL (Phase 1 + Phase 2 ETA/dietary)."""
+"""Restaurant and menu endpoints backed by PostgreSQL."""
 
 from __future__ import annotations
 
@@ -45,7 +45,7 @@ def get_restaurants(
     current_user: User | None = Depends(get_optional_current_user),
     settings: Settings = Depends(get_settings),
 ) -> PaginatedResponse[RestaurantSummary]:
-    """List restaurants from PostgreSQL with Phase 1 + Phase 2 search/ETA filters."""
+    """List restaurants from PostgreSQL with catalog, dietary, and ETA filters."""
     enriched_rows, total_items, total_pages = list_restaurants(
         db,
         city=city,

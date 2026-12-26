@@ -46,8 +46,10 @@ _WEATHER_KEYWORDS: dict[str, tuple[str, ...]] = {
 }
 
 
-def resolve_city_local_time(city: str | None, *, now_utc: datetime | None = None) -> tuple[datetime, str]:
-    tz_name = _CITY_TIMEZONES.get((city or "").strip().lower(), "Asia/Kolkata")
+def resolve_city_local_time(
+    city: str | None, *, now_utc: datetime | None = None, default_timezone: str = "Asia/Kolkata"
+) -> tuple[datetime, str]:
+    tz_name = _CITY_TIMEZONES.get((city or "").strip().lower(), default_timezone)
     tz = ZoneInfo(tz_name)
     base = now_utc if now_utc is not None else datetime.now(tz)
     return base.astimezone(tz), tz_name
@@ -89,7 +91,7 @@ def build_contextual_suggestions(
 ) -> dict:
     """Return real open restaurants & guardrail-verified dishes softly ranked by time + weather."""
     city = profile.city
-    local_dt, tz_name = resolve_city_local_time(city, now_utc=now_utc)
+    local_dt, tz_name = resolve_city_local_time(city, now_utc=now_utc, default_timezone=settings.default_timezone)
     meal_period = determine_meal_period(local_dt)
     weather = weather_override or get_city_weather(
         city,

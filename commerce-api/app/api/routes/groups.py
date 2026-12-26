@@ -13,7 +13,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.deps import _authenticate_jwt, get_current_jwt_user, get_db
+from app.api.deps import _authenticate_jwt, _extract_cookie_jwt_with_csrf, get_current_jwt_user, get_db
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
 from app.core.security import GROUP_MEMBER_PREFIX, MCP_TOKEN_PREFIX
@@ -53,6 +53,7 @@ class GroupActorCredentials:
 
 
 def _get_group_actor_credentials(
+    request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(_opt_bearer),
     x_group_member_token: str | None = Header(default=None, alias="X-Group-Member-Token"),
     db: Session = Depends(get_db),
@@ -72,20 +73,28 @@ def _get_group_actor_credentials(
             )
         else:
             user = _authenticate_jwt(raw, db, settings).user
+    elif not member_tok:
+        cookie_jwt = _extract_cookie_jwt_with_csrf(request, settings)
+        if cookie_jwt:
+            user = _authenticate_jwt(cookie_jwt, db, settings).user
     return GroupActorCredentials(user=user, raw_member_token=member_tok)
 
 
 def _get_optional_jwt_user(
+    request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(_opt_bearer),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> User | None:
-    if credentials is None or credentials.scheme.lower() != "bearer":
-        return None
-    raw = credentials.credentials.strip()
-    if raw.startswith(GROUP_MEMBER_PREFIX) or raw.startswith(MCP_TOKEN_PREFIX):
-        return None
-    return _authenticate_jwt(raw, db, settings).user
+    if credentials is not None and credentials.scheme.lower() == "bearer":
+        raw = credentials.credentials.strip()
+        if raw.startswith(GROUP_MEMBER_PREFIX) or raw.startswith(MCP_TOKEN_PREFIX):
+            return None
+        return _authenticate_jwt(raw, db, settings).user
+    cookie_jwt = _extract_cookie_jwt_with_csrf(request, settings)
+    if cookie_jwt:
+        return _authenticate_jwt(cookie_jwt, db, settings).user
+    return None
 
 
 @router.post("", response_model=GroupCreatedResponse, status_code=status.HTTP_201_CREATED)

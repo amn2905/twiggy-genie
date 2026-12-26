@@ -226,3 +226,93 @@ def test_login_unknown_email_returns_401(api_client) -> None:
     )
     assert res.status_code == 401
     assert res.json()["error"]["code"] == "INVALID_CREDENTIALS"
+
+
+def test_httponly_cookie_csrf_security_headers_and_prod_validator(api_client) -> None:
+    email = f"cookie-{uuid.uuid4().hex[:10]}@example.com"
+    reg = api_client.post(
+        "/api/auth/register",
+        json={
+            "name": "Cookie User",
+            "email": email,
+            "password": "StrongPassword!123",
+            "city": "Bengaluru",
+            "delivery_address": "10 MG Road, Bengaluru",
+            "diet": "veg",
+        },
+    )
+    assert reg.status_code == 201, reg.text
+    set_cookie_header = " ".join(reg.headers.get_list("set-cookie")).lower()
+    assert "twiggy_access_token=" in set_cookie_header and "httponly" in set_cookie_header
+    assert "twiggy_csrf_token=" in set_cookie_header
+    assert reg.headers.get("x-content-type-options") == "nosniff"
+    assert reg.headers.get("x-frame-options") == "DENY"
+    assert reg.headers.get("cache-control") == "no-store"
+
+    # Cookie-only GET works.
+    assert api_client.get("/api/auth/me").status_code == 200
+
+    # Cookie-only unsafe PATCH WITHOUT X-CSRF-Token is blocked!
+    no_csrf = api_client.patch("/api/profile", json={"name": "Blocked"})
+    assert no_csrf.status_code == 403
+    assert no_csrf.json()["error"]["code"] == "CSRF_VALIDATION_FAILED"
+
+    # Cookie-only unsafe PATCH WITH matching X-CSRF-Token succeeds!
+    csrf_val = api_client.cookies.get("twiggy_csrf_token")
+    assert csrf_val
+    with_csrf = api_client.patch(
+        "/api/profile",
+        headers={"X-CSRF-Token": csrf_val},
+        json={"name": "Updated Cookie User"},
+    )
+    assert with_csrf.status_code == 200
+    assert with_csrf.json()["name"] == "Updated Cookie User"
+
+    # Logout with CSRF revokes session & clears cookies.
+    lo = api_client.post("/api/auth/logout", headers={"X-CSRF-Token": csrf_val})
+    assert lo.status_code == 200
+    api_client.cookies.clear()
+
+    # Request body > MAX_REQUEST_BODY_BYTES returns 413 cleanly.
+    big = api_client.post("/api/auth/login", content=b"{" + b" " * 2_000_000 + b"}", headers={"Content-Type": "application/json"})
+    assert big.status_code == 413
+
+    # Production config validator rejects unsafe defaults.
+    from app.core.config import Settings
+
+    base = get_settings()
+    unsafe_prod = base.model_copy(
+        update={
+            "app_env": "production",
+            "jwt_secret_key": "replace_with_short",
+            "internal_service_secret": "change_me",
+            "cors_origins": ["*"],
+            "cookie_secure": False,
+            "redis_url": "",
+            "order_sim_enabled": True,
+        }
+    )
+    try:
+        unsafe_prod.validate_production_safety()
+        raise AssertionError("Expected validate_production_safety() to fail on unsafe prod config")
+    except ValueError as exc:
+        msg = str(exc)
+        for token in ("JWT_SECRET_KEY", "INTERNAL_SERVICE_SECRET", "CORS_ORIGINS", "COOKIE_SECURE", "REDIS_URL", "ORDER_SIM_ENABLED"):
+            assert token in msg, f"Missing {token} in {msg}"
+
+    # Open-Meteo free tier fails closed in APP_ENV=production without commercial key/acknowledgement.
+    clear_weather_cache()
+    prod_weather = base.model_copy(
+        update={
+            "app_env": "production",
+            "weather_enabled": True,
+            "open_meteo_base_url": "https://api.open-meteo.com/v1/forecast",
+            "open_meteo_api_key": "",
+            "weather_license_acknowledged": False,
+        }
+    )
+    w = get_city_weather("Bengaluru", prod_weather)
+    assert w.available is False and w.source == "unavailable"
+    assert "license" in (w.reason or "").lower()
+    _ = Settings
+

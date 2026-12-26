@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import hmac
 
 import httpx
 from fastapi import Depends, HTTPException, Request, status
@@ -45,18 +46,42 @@ def get_cipher(request: Request) -> ConfirmationCipher:
     return cipher
 
 
+_UNSAFE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+
+
 async def get_authenticated_session(
+    request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
     settings: Settings = Depends(get_settings),
     http_client: httpx.AsyncClient = Depends(get_http_client),
 ) -> AuthenticatedSession:
-    """Validate incoming Commerce API session JWT (never accepts spoofed user_id)."""
-    if credentials is None or credentials.scheme.lower() != "bearer":
+    """Validate Commerce API session JWT via Bearer header or HttpOnly cookie + CSRF."""
+    raw_jwt = ""
+    if credentials is not None and credentials.scheme.lower() == "bearer":
+        raw_jwt = credentials.credentials.strip()
+    else:
+        cookie_jwt = request.cookies.get(settings.cookie_access_name, "").strip()
+        if cookie_jwt:
+            if request.method.upper() in _UNSAFE_METHODS:
+                csrf_cookie = request.cookies.get(settings.cookie_csrf_name, "").strip()
+                csrf_header = request.headers.get("X-CSRF-Token", "").strip()
+                if not csrf_cookie or not csrf_header or not hmac.compare_digest(csrf_cookie, csrf_header):
+                    raise HTTPException(
+                        status_code=status.HTTP_403_FORBIDDEN,
+                        detail={
+                            "error": {
+                                "code": "CSRF_VALIDATION_FAILED",
+                                "message": "Missing or invalid CSRF token for cookie-authenticated request.",
+                            }
+                        },
+                    )
+            raw_jwt = cookie_jwt
+
+    if not raw_jwt:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail={"error": {"code": "AUTHENTICATION_REQUIRED", "message": "Bearer JWT required."}},
+            detail={"error": {"code": "AUTHENTICATION_REQUIRED", "message": "Bearer JWT or session cookie required."}},
         )
-    raw_jwt = credentials.credentials.strip()
     if raw_jwt.startswith("tg_mcp_"):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

@@ -1,40 +1,88 @@
+import { Suspense, lazy, type ReactNode } from "react";
 import { createBrowserRouter, Navigate } from "react-router-dom";
 import { ProtectedRoute } from "@/components/layout/ProtectedRoute";
-import { LandingPage } from "@/features/landing/LandingPage";
-import { LoginPage } from "@/features/auth/LoginPage";
-import { RegisterPage } from "@/features/auth/RegisterPage";
-import { OnboardingPage } from "@/features/onboarding/OnboardingPage";
-import { GeniePage } from "@/features/genie/GeniePage";
-import { RestaurantsPage } from "@/features/restaurants/RestaurantsPage";
-import { RestaurantMenuPage } from "@/features/restaurants/RestaurantMenuPage";
-import { OrdersPage } from "@/features/orders/OrdersPage";
-import { OrderDetailPage } from "@/features/orders/OrderDetailPage";
-import { ProfilePage } from "@/features/profile/ProfilePage";
-import { SettingsPage } from "@/features/profile/SettingsPage";
-import { GroupsListPage } from "@/features/groups/GroupsListPage";
-import { CreateGroupPage } from "@/features/groups/CreateGroupPage";
-import { GroupRoomPage } from "@/features/groups/GroupRoomPage";
-import { JoinGroupPage } from "@/features/groups/JoinGroupPage";
+
+const LandingPage = lazy(() =>
+  import("@/features/landing/LandingPage").then((m) => ({ default: m.LandingPage })),
+);
+const LoginPage = lazy(() =>
+  import("@/features/auth/LoginPage").then((m) => ({ default: m.LoginPage })),
+);
+const RegisterPage = lazy(() =>
+  import("@/features/auth/RegisterPage").then((m) => ({ default: m.RegisterPage })),
+);
+const OnboardingPage = lazy(() =>
+  import("@/features/onboarding/OnboardingPage").then((m) => ({ default: m.OnboardingPage })),
+);
+const GeniePage = lazy(() =>
+  import("@/features/genie/GeniePage").then((m) => ({ default: m.GeniePage })),
+);
+const RestaurantsPage = lazy(() =>
+  import("@/features/restaurants/RestaurantsPage").then((m) => ({ default: m.RestaurantsPage })),
+);
+const RestaurantMenuPage = lazy(() =>
+  import("@/features/restaurants/RestaurantMenuPage").then((m) => ({ default: m.RestaurantMenuPage })),
+);
+const OrdersPage = lazy(() =>
+  import("@/features/orders/OrdersPage").then((m) => ({ default: m.OrdersPage })),
+);
+const OrderDetailPage = lazy(() =>
+  import("@/features/orders/OrderDetailPage").then((m) => ({ default: m.OrderDetailPage })),
+);
+const ProfilePage = lazy(() =>
+  import("@/features/profile/ProfilePage").then((m) => ({ default: m.ProfilePage })),
+);
+const SettingsPage = lazy(() =>
+  import("@/features/profile/SettingsPage").then((m) => ({ default: m.SettingsPage })),
+);
+const GroupsListPage = lazy(() =>
+  import("@/features/groups/GroupsListPage").then((m) => ({ default: m.GroupsListPage })),
+);
+const CreateGroupPage = lazy(() =>
+  import("@/features/groups/CreateGroupPage").then((m) => ({ default: m.CreateGroupPage })),
+);
+const GroupRoomPage = lazy(() =>
+  import("@/features/groups/GroupRoomPage").then((m) => ({ default: m.GroupRoomPage })),
+);
+const JoinGroupPage = lazy(() =>
+  import("@/features/groups/JoinGroupPage").then((m) => ({ default: m.JoinGroupPage })),
+);
+
+function RouteFallback({ children }: { children: ReactNode }) {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen items-center justify-center bg-cream text-sm text-ink-muted">
+          Loading...
+        </div>
+      }
+    >
+      {children}
+    </Suspense>
+  );
+}
+
+const withSuspense = (el: ReactNode) => <RouteFallback>{el}</RouteFallback>;
 
 export const router = createBrowserRouter([
-  { path: "/", element: <LandingPage /> },
-  { path: "/login", element: <LoginPage /> },
-  { path: "/register", element: <RegisterPage /> },
-  { path: "/group/:publicId/join", element: <JoinGroupPage /> },
-  { path: "/group/:publicId", element: <GroupRoomPage /> },
+  { path: "/", element: withSuspense(<LandingPage />) },
+  { path: "/login", element: withSuspense(<LoginPage />) },
+  { path: "/register", element: withSuspense(<RegisterPage />) },
+  { path: "/group/:publicId/join", element: withSuspense(<JoinGroupPage />) },
+  { path: "/group/:publicId", element: withSuspense(<GroupRoomPage />) },
   {
     element: <ProtectedRoute />,
     children: [
-      { path: "/onboarding", element: <OnboardingPage /> },
-      { path: "/genie", element: <GeniePage /> },
-      { path: "/restaurants", element: <RestaurantsPage /> },
-      { path: "/restaurants/:restaurantId", element: <RestaurantMenuPage /> },
-      { path: "/groups", element: <GroupsListPage /> },
-      { path: "/groups/create", element: <CreateGroupPage /> },
-      { path: "/orders", element: <OrdersPage /> },
-      { path: "/orders/:orderId", element: <OrderDetailPage /> },
-      { path: "/profile", element: <ProfilePage /> },
-      { path: "/settings", element: <SettingsPage /> },
+      { path: "/onboarding", element: withSuspense(<OnboardingPage />) },
+      { path: "/genie", element: withSuspense(<GeniePage />) },
+      { path: "/restaurants", element: withSuspense(<RestaurantsPage />) },
+      { path: "/restaurants/:restaurantId", element: withSuspense(<RestaurantMenuPage />) },
+      { path: "/groups", element: withSuspense(<GroupsListPage />) },
+      { path: "/groups/create", element: withSuspense(<CreateGroupPage />) },
+      { path: "/orders", element: withSuspense(<OrdersPage />) },
+      { path: "/orders/:orderId", element: withSuspense(<OrderDetailPage />) },
+      { path: "/profile", element: withSuspense(<ProfilePage />) },
+      { path: "/settings", element: withSuspense(<SettingsPage />) },
     ],
   },
   { path: "*", element: <Navigate to="/" replace /> },

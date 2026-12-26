@@ -100,16 +100,24 @@ test("comprehensive QA: routes, auth, groups, security, responsive, accessibilit
   await page.waitForURL((u) => !u.pathname.includes("/register"), { timeout: 15_000 });
   record("auth", "ui_register_succeeds", true, page.url());
 
-  // Storage security check: JWT only in sessionStorage, NEVER localStorage
+  // Storage & cookie security check: JWT NOT in localStorage, NOT in sessionStorage, NOT readable via document.cookie (HttpOnly!)
   const storageCheck = await page.evaluate(() => ({
     localKeys: Object.keys(localStorage),
-    sessionKeys: Object.keys(sessionStorage),
+    sessionVal: sessionStorage.getItem("twiggy_genie_session") || "",
+    readableCookies: document.cookie,
   }));
   record(
     "security",
-    "no_secrets_in_localstorage",
-    storageCheck.localKeys.length === 0,
-    `local=${storageCheck.localKeys.join(",")}`,
+    "no_secrets_in_localstorage_or_sessionstorage",
+    storageCheck.localKeys.length === 0 && !storageCheck.sessionVal.includes("eyJ"),
+    `local=${storageCheck.localKeys.join(",")}, jwt_in_session=${storageCheck.sessionVal.includes("eyJ")}`,
+  );
+  record(
+    "security",
+    "httponly_cookie_hidden_from_js_csrf_present",
+    !storageCheck.readableCookies.includes("twiggy_access_token") &&
+      storageCheck.readableCookies.includes("twiggy_csrf_token"),
+    `csrf_cookie_present=${storageCheck.readableCookies.includes("twiggy_csrf_token")}`,
   );
 
   // 4. Traverse all authenticated pages

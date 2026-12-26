@@ -21,9 +21,9 @@ interface AuthState {
 }
 
 /**
- * Stores the short-lived Commerce API JWT strictly in `sessionStorage`
- * (never persistent browser storage, never passwords, never raw MCP tokens).
- * Cleared immediately on tab close, logout, or 401 expiry.
+ * Keeps the raw JWT strictly in JS memory only (NEVER persisted to browser storage).
+ * Persistent browser authentication across reloads uses the backend's HttpOnly SameSite cookie
+ * paired with the X-CSRF-Token double-submit header on state-changing requests.
  */
 export const useAuthStore = create<AuthState>()(
   persist(
@@ -49,8 +49,8 @@ export const useAuthStore = create<AuthState>()(
           onboardingCompleted: true,
         }),
       isAuthenticated: () => {
-        const { token, expiresAt } = get();
-        if (!token || isJwtExpired(expiresAt)) return false;
+        const { user, expiresAt } = get();
+        if (!user || isJwtExpired(expiresAt)) return false;
         return true;
       },
     }),
@@ -58,7 +58,6 @@ export const useAuthStore = create<AuthState>()(
       name: "twiggy_genie_session",
       storage: createJSONStorage(() => sessionStorage),
       partialize: (state) => ({
-        token: state.token,
         expiresAt: state.expiresAt,
         user: state.user,
         onboardingCompleted: state.onboardingCompleted,

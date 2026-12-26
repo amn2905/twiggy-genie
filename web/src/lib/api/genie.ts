@@ -8,7 +8,7 @@ import type {
   ConversationSummary,
   GenieHealthResponse,
 } from "@/types/api";
-import { ApiClientError, apiRequest, extractErrorPayload } from "./client";
+import { ApiClientError, apiRequest, extractErrorPayload, readCsrfCookie } from "./client";
 
 export const genieApi = {
   health: () =>
@@ -66,7 +66,7 @@ export const genieApi = {
     },
   ): Promise<void> {
     const auth = useAuthStore.getState();
-    if (!auth.token || !auth.isAuthenticated()) {
+    if (!auth.isAuthenticated()) {
       auth.clearSession();
       throw new ApiClientError("Your session has expired. Please sign in again.", {
         status: 401,
@@ -74,13 +74,18 @@ export const genieApi = {
       });
     }
 
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+      Accept: "text/event-stream",
+    };
+    if (auth.token) headers["Authorization"] = `Bearer ${auth.token}`;
+    const csrf = readCsrfCookie();
+    if (csrf) headers["X-CSRF-Token"] = csrf;
+
     const resp = await fetch(`${env.genieAgentUrl}/api/genie/chat/stream`, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "text/event-stream",
-        Authorization: `Bearer ${auth.token}`,
-      },
+      headers,
+      credentials: "include",
       body: JSON.stringify(payload),
       signal: opts.signal,
     });

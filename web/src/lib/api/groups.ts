@@ -1,5 +1,5 @@
 import { env } from "@/lib/env";
-import { ApiClientError, apiRequest, extractErrorPayload } from "@/lib/api/client";
+import { ApiClientError, apiRequest, extractErrorPayload, readCsrfCookie } from "@/lib/api/client";
 import { useAuthStore } from "@/stores/authStore";
 import type {
   ApprovalResponseLike,
@@ -59,8 +59,17 @@ async function groupFetch<T>(
   }
   if (token) headers.set("Authorization", `Bearer ${token}`);
   if (memberTok) headers.set("X-Group-Member-Token", memberTok);
+  const method = (init.method || "GET").toUpperCase();
+  if (method !== "GET") {
+    const csrf = readCsrfCookie();
+    if (csrf) headers.set("X-CSRF-Token", csrf);
+  }
 
-  const resp = await fetch(`${env.commerceApiUrl}${path}`, { ...init, headers });
+  const resp = await fetch(`${env.commerceApiUrl}${path}`, {
+    ...init,
+    headers,
+    credentials: "include",
+  });
   if (!resp.ok) {
     const ct = resp.headers.get("content-type") || "";
     const body = ct.includes("application/json") ? await resp.json() : await resp.text();
@@ -129,9 +138,11 @@ export const groupsApi = {
     const token = useAuthStore.getState().token;
     const headers: Record<string, string> = { "Content-Type": "application/json" };
     if (token) headers.Authorization = `Bearer ${token}`;
+    const csrf = readCsrfCookie();
+    if (csrf) headers["X-CSRF-Token"] = csrf;
     const resp = await fetch(
       `${env.commerceApiUrl}/api/groups/${encodeURIComponent(publicId)}/join`,
-      { method: "POST", headers, body: JSON.stringify(payload) },
+      { method: "POST", headers, credentials: "include", body: JSON.stringify(payload) },
     );
     if (!resp.ok) {
       const body = await resp.json().catch(() => ({}));
@@ -242,7 +253,7 @@ export const groupsApi = {
 
     const resp = await fetch(
       `${env.commerceApiUrl}/api/groups/${encodeURIComponent(publicId)}/events`,
-      { headers, signal },
+      { headers, credentials: "include", signal },
     );
     if (!resp.ok || !resp.body) return;
     const reader = resp.body.getReader();

@@ -19,6 +19,18 @@ services:
       retries: 10
       start_period: 10s
 
+  qa-redis:
+    image: redis:7-alpine
+    container_name: twiggy-qa-redis
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "${QA_REDIS_PORT:-6380}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   qa-commerce-api:
     build:
       context: ./commerce-api
@@ -26,6 +38,8 @@ services:
     container_name: twiggy-qa-commerce-api
     depends_on:
       qa-postgres:
+        condition: service_healthy
+      qa-redis:
         condition: service_healthy
     environment:
       APP_ENV: qa
@@ -56,6 +70,12 @@ services:
       OPEN_METEO_BASE_URL: https://api.open-meteo.com/v1/forecast
       WEATHER_TIMEOUT_SECONDS: 4.0
       WEATHER_CACHE_TTL_SECONDS: 900
+      REDIS_URL: redis://qa-redis:6379/0
+      COOKIE_AUTH_ENABLED: "true"
+      COOKIE_SECURE: "false"
+      COOKIE_SAMESITE: lax
+      RATE_LIMIT_ENABLED: "true"
+      MAX_REQUEST_BODY_BYTES: 1048576
     ports:
       - "${QA_COMMERCE_API_PORT:-8200}:8000"
     volumes:
@@ -84,6 +104,8 @@ services:
       MCP_CORS_ORIGINS: http://localhost:5175,http://127.0.0.1:5175
       MCP_ALLOWED_HOSTS: localhost:*,127.0.0.1:*,[::1]:*,qa-mcp-server:*
       MCP_ENABLE_DNS_REBINDING_PROTECTION: "true"
+      REDIS_URL: redis://qa-redis:6379/0
+      MCP_RATE_LIMIT_PER_MINUTE: 240
     ports:
       - "${QA_MCP_SERVER_PORT:-8201}:8001"
     healthcheck:
@@ -122,6 +144,7 @@ services:
       GENIE_CORS_ORIGINS: http://localhost:5175,http://127.0.0.1:5175
       GENIE_RATE_LIMIT_PER_MINUTE: 200
       GENIE_MAX_CONCURRENT_PER_USER: 15
+      REDIS_URL: redis://qa-redis:6379/0
     ports:
       - "${QA_GENIE_AGENT_PORT:-8202}:8002"
     healthcheck:

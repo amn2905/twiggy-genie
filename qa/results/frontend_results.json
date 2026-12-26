@@ -1,5 +1,5 @@
 {
-  "passed": 19,
+  "passed": 20,
   "failed": 0,
   "checks": [
     {
@@ -22,9 +22,15 @@
     },
     {
       "area": "security",
-      "name": "no_secrets_in_localstorage",
+      "name": "no_secrets_in_localstorage_or_sessionstorage",
       "status": "PASS",
-      "detail": "local="
+      "detail": "local=, jwt_in_session=false"
+    },
+    {
+      "area": "security",
+      "name": "httponly_cookie_hidden_from_js_csrf_present",
+      "status": "PASS",
+      "detail": "csrf_cookie_present=true"
     },
     {
       "area": "route",
@@ -84,7 +90,7 @@
       "area": "group_ui",
       "name": "create_group_page_flow",
       "status": "PASS",
-      "detail": "http://localhost:5175/group/grp_XAqq3xx90FAn"
+      "detail": "http://localhost:5175/group/grp_9bL55pK6dfM6"
     },
     {
       "area": "security",

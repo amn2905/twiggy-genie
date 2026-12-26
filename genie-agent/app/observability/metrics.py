@@ -54,35 +54,71 @@ class RateLimitError(Exception):
         self.status_code = status_code
 
 
-class UserRequestLimiter:
-    """In-memory per-user sliding-window rate limit and concurrency semaphore."""
+_LUA_INCR_EXPIRE = """
+local current = redis.call('INCR', KEYS[1])
+if current == 1 then
+  redis.call('PEXPIRE', KEYS[1], ARGV[1])
+end
+return current
+"""
 
-    def __init__(self, *, max_concurrent: int, max_per_minute: int) -> None:
+
+class UserRequestLimiter:
+    """Per-user rate limiter (shared Redis when REDIS_URL is set) and concurrency guard."""
+
+    def __init__(self, *, max_concurrent: int, max_per_minute: int, redis_url: str = "") -> None:
         self.max_concurrent = max_concurrent
         self.max_per_minute = max_per_minute
+        self.redis_url = (redis_url or "").strip()
+        self._redis = None
         self._active: dict[str, int] = defaultdict(int)
         self._history: dict[str, deque[float]] = defaultdict(deque)
         self._lock = asyncio.Lock()
+
+    def _redis_allow(self, user_id: str) -> bool | None:
+        if not self.redis_url:
+            return None
+        try:
+            if self._redis is None:
+                import redis
+
+                self._redis = redis.Redis.from_url(
+                    self.redis_url,
+                    socket_connect_timeout=0.5,
+                    socket_timeout=0.5,
+                )
+            key = f"twiggy:genie:rl:{user_id}"
+            count = int(self._redis.eval(_LUA_INCR_EXPIRE, 1, key, 60_000))
+            return count <= self.max_per_minute
+        except Exception:
+            return None
 
     @asynccontextmanager
     async def acquire(self, user_id: str):
         now = time.monotonic()
         async with self._lock:
-            dq = self._history[user_id]
-            cutoff = now - 60.0
-            while dq and dq[0] < cutoff:
-                dq.popleft()
-            if len(dq) >= self.max_per_minute:
-                raise RateLimitError(
-                    "RATE_LIMIT_EXCEEDED",
-                    "Too many requests. Please wait a moment and try again.",
-                )
             if self._active[user_id] >= self.max_concurrent:
                 raise RateLimitError(
                     "CONCURRENCY_LIMIT_EXCEEDED",
                     "Too many simultaneous Genie requests for this account.",
                 )
-            dq.append(now)
+            redis_ok = self._redis_allow(user_id)
+            if redis_ok is False:
+                raise RateLimitError(
+                    "RATE_LIMIT_EXCEEDED",
+                    "Too many requests. Please wait a moment and try again.",
+                )
+            if redis_ok is None:
+                dq = self._history[user_id]
+                cutoff = now - 60.0
+                while dq and dq[0] < cutoff:
+                    dq.popleft()
+                if len(dq) >= self.max_per_minute:
+                    raise RateLimitError(
+                        "RATE_LIMIT_EXCEEDED",
+                        "Too many requests. Please wait a moment and try again.",
+                    )
+                dq.append(now)
             self._active[user_id] += 1
         try:
             yield

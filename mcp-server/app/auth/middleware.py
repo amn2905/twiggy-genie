@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
+import math
 import re
+import threading
 import time
 import uuid
 
@@ -22,6 +25,14 @@ from app.logging.setup import request_id_ctx, scrub_text
 
 logger = logging.getLogger(__name__)
 _SAFE_REQ_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+_LUA_INCR_EXPIRE = """
+local current = redis.call('INCR', KEYS[1])
+if current == 1 then
+  redis.call('PEXPIRE', KEYS[1], ARGV[1])
+end
+local pttl = redis.call('PTTL', KEYS[1])
+return {current, pttl}
+"""
 
 
 def _extract_header(scope: Scope, target: bytes) -> str:
@@ -53,6 +64,37 @@ class McpAuthAndRequestMiddleware:
         self.app = app
         self.settings = settings
         self.http_client = http_client
+        self._redis = None
+        self._mem_lock = threading.Lock()
+        self._mem_buckets: dict[str, tuple[int, float]] = {}
+
+    def _check_rate_limit(self, identifier: str) -> tuple[bool, int]:
+        limit = self.settings.rate_limit_per_minute
+        safe_id = hashlib.sha256(identifier.encode("utf-8")).hexdigest()[:20]
+        key = f"twiggy:mcp:rl:{safe_id}"
+        if self.settings.redis_url.strip():
+            try:
+                if self._redis is None:
+                    import redis
+
+                    self._redis = redis.Redis.from_url(
+                        self.settings.redis_url.strip(),
+                        socket_connect_timeout=0.5,
+                        socket_timeout=0.5,
+                    )
+                res = self._redis.eval(_LUA_INCR_EXPIRE, 1, key, 60_000)
+                cnt, pttl = int(res[0]), max(1000, int(res[1]))
+                return cnt <= limit, max(1, math.ceil(pttl / 1000))
+            except Exception:
+                pass
+        now = time.monotonic()
+        with self._mem_lock:
+            cnt, exp = self._mem_buckets.get(key, (0, now + 60.0))
+            if now >= exp:
+                cnt, exp = 0, now + 60.0
+            cnt += 1
+            self._mem_buckets[key] = (cnt, exp)
+            return cnt <= limit, max(1, math.ceil(exp - now))
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
@@ -68,21 +110,48 @@ class McpAuthAndRequestMiddleware:
         started = time.perf_counter()
         status_holder = {"status": 500}
 
+        is_prod = self.settings.app_env.strip().lower() == "production"
+
         async def send_with_request_id(message) -> None:
             if message["type"] == "http.response.start":
                 status_holder["status"] = int(message.get("status", 500))
                 headers = list(message.get("headers", []))
                 headers.append((b"x-request-id", req_id.encode("latin-1")))
+                headers.append((b"x-content-type-options", b"nosniff"))
+                headers.append((b"x-frame-options", b"DENY"))
+                headers.append((b"referrer-policy", b"no-referrer"))
+                if is_prod:
+                    headers.append((b"strict-transport-security", b"max-age=31536000; includeSubDomains"))
                 message["headers"] = headers
             await send(message)
 
         principal_ctx_token = None
         try:
+            # Fail fast on oversized request bodies.
+            cl = _extract_header(scope, b"content-length")
+            if cl.isdigit() and int(cl) > self.settings.max_request_body_bytes:
+                resp = JSONResponse(
+                    status_code=413,
+                    content={"error": {"code": "PAYLOAD_TOO_LARGE", "message": "Request body too large.", "request_id": req_id}},
+                )
+                await resp(scope, receive, send_with_request_id)
+                return
+
             # Public liveness/readiness and CORS preflight skip bearer verification.
             is_mcp_path = path == "/mcp" or path.startswith("/mcp/")
             if is_mcp_path and method != "OPTIONS":
                 auth_header = _extract_header(scope, b"authorization")
                 raw_token = _parse_bearer_token(auth_header)
+                client_host = (scope.get("client") or ("unknown", 0))[0]
+                allowed, retry_after = self._check_rate_limit(raw_token or str(client_host))
+                if not allowed:
+                    resp = JSONResponse(
+                        status_code=429,
+                        content={"error": {"code": "RATE_LIMITED", "message": "Too many MCP requests.", "request_id": req_id}},
+                        headers={"Retry-After": str(retry_after)},
+                    )
+                    await resp(scope, receive, send_with_request_id)
+                    return
                 if not raw_token:
                     code = "INVALID_TOKEN" if auth_header else "AUTHENTICATION_REQUIRED"
                     msg = (

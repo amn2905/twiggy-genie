@@ -85,6 +85,21 @@ def get_city_weather(
             reason="Weather integration is disabled.",
         )
 
+    # Open-Meteo free tier (`api.open-meteo.com`) is strictly non-commercial (CC BY 4.0).
+    # In production, disable weather unless a commercial key, self-hosted endpoint, or explicit license acknowledgement is configured.
+    if (
+        settings.app_env.strip().lower() == "production"
+        and "api.open-meteo.com" in settings.open_meteo_base_url.lower()
+        and not settings.open_meteo_api_key.strip()
+        and not settings.weather_license_acknowledged
+    ):
+        return WeatherSnapshot(
+            available=False, city=city_label, condition="unknown",
+            temperature_c=None, precipitation_mm=None, cloud_cover_pct=None, weather_code=None,
+            observed_at=None, source="unavailable", is_stale=False, attribution=None,
+            reason="Commercial weather license required; weather disabled in production.",
+        )
+
     coords: tuple[float, float] | None = None
     if user_lat is not None and user_lng is not None:
         if (
@@ -120,12 +135,14 @@ def get_city_weather(
             **{**snap.__dict__, "source": "open_meteo_cache", "is_stale": False}
         )
 
-    params = {
+    params: dict[str, object] = {
         "latitude": coords[0],
         "longitude": coords[1],
         "current": "temperature_2m,precipitation,weather_code,cloud_cover",
         "timezone": "auto",
     }
+    if settings.open_meteo_api_key.strip():
+        params["apikey"] = settings.open_meteo_api_key.strip()
     owned = http_client is None
     client = http_client or httpx.Client(timeout=settings.weather_timeout_seconds)
     try:

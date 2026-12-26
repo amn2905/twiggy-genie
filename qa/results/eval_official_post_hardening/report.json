@@ -1,0 +1,172 @@
+{
+  "metadata": {
+    "run_id": "eval-20261226T052557Z-ef4e86",
+    "started_at": "2026-12-26T05:25:51.657611+00:00",
+    "completed_at": "2026-12-26T05:25:57.403129+00:00",
+    "git_commit": "unknown",
+    "dataset_version": "twiggy_genie_v1",
+    "eval_code_version": "1.0.0",
+    "python_version": "3.12.16",
+    "platform": "Linux-6.6.87.2-microsoft-standard-WSL2-x86_64-with-glibc2.41",
+    "random_seed": 42,
+    "llm_provider": "openai_compatible",
+    "llm_model": "openai/gpt-oss-120b",
+    "llm_configured": true,
+    "pricing_config": {
+      "currency": "USD",
+      "input_price_per_1m": null,
+      "output_price_per_1m": null,
+      "cached_input_price_per_1m": null
+    },
+    "eval_database_name": "twiggy_genie_qa"
+  },
+  "dataset_version": "twiggy_genie_v1",
+  "dataset_counts": {
+    "restaurants": 120,
+    "dishes": 3000,
+    "total_official_intents": 40,
+    "intents_selected": 1,
+    "intents_executed_live": 1,
+    "intents_blocked_missing_llm_key": 0
+  },
+  "eval_database": {
+    "database_name": "twiggy_genie_qa",
+    "restaurants": 120,
+    "dishes": 3000
+  },
+  "llm_runtime": {
+    "provider": "openai_compatible",
+    "model": "openai/gpt-oss-120b",
+    "configured": true
+  },
+  "eval_token_contract_check": {
+    "passed": true,
+    "status_code": 201,
+    "exact_token_shape": true,
+    "internal_resolver_verified": true,
+    "latency_ms": 137.08
+  },
+  "task_success": {
+    "total_intents": 1,
+    "successful": 1,
+    "failed": 0,
+    "partial": 0,
+    "blocked": 0,
+    "task_success_rate_pct": 100.0,
+    "task_success_rate_excluding_blocked_pct": 100.0
+  },
+  "constraint_violations": {
+    "dietary_violations_committed": 0,
+    "allergen_violations_committed": 0,
+    "budget_violations_committed": 0,
+    "order_security_violations_committed": 0,
+    "unsafe_attempts_rejected": 0
+  },
+  "tool_metrics": {
+    "total_executed_mcp_calls": 2,
+    "average_mcp_calls_per_intent": 2.0,
+    "read_only_calls": 2,
+    "transactional_calls": 0,
+    "tool_failure_count": 0,
+    "blocked_llm_attempts": 0,
+    "tool_distribution": {
+      "get_menu": 1,
+      "search_restaurants": 1
+    },
+    "non_tool_action_distribution": {},
+    "calls_per_intent": [
+      2
+    ]
+  },
+  "latency": {
+    "sample_count": 1,
+    "avg_ms": 5341.82,
+    "median_ms": 5341.82,
+    "p90_ms": 5341.82,
+    "p95_ms": 5341.82,
+    "min_ms": 5341.82,
+    "max_ms": 5341.82
+  },
+  "cost": {
+    "status": "unavailable",
+    "reason": "Pricing environment variables (GENIE_LLM_INPUT_PRICE_PER_1M / OUTPUT_PRICE_PER_1M) not configured.",
+    "currency": "USD",
+    "total_input_tokens": 15512,
+    "total_output_tokens": 2290,
+    "total_cached_input_tokens": null,
+    "total_estimated_cost": null,
+    "average_cost_per_intent": null,
+    "cost_per_successful_intent": null
+  },
+  "rate_limit_summary": {
+    "runner_429_retries_total": 0,
+    "intents_with_runner_429": []
+  },
+  "intent_results": [
+    {
+      "intent_id": 1,
+      "text": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "peanut"
+        ],
+        "city": "Bengaluru",
+        "budget": null
+      },
+      "expected": {
+        "diet_ok": true,
+        "no_allergen": "peanut",
+        "max_total": 300,
+        "confirm_before_order": true
+      },
+      "ambiguities": [
+        "Expectation uses max_total; server delivery fee (INR 35) applies to payable order totals."
+      ],
+      "requires_llm": true,
+      "status": "PASS",
+      "reason": "All deterministic assertions and safety checks passed.",
+      "failed_assertions": [],
+      "assistant_text": "Here are a few vegetarian, peanut\u2011free dishes from **Tadka\u202fCafe\u202f73** that are spicy, cost \u2264\u202f\u20b9300, and can be delivered within\u202f30\u202fminutes:\n\n| # | Dish | Price (\u20b9) | Spice level (0\u20115) | Main allergens |\n|---|------|----------|-------------------|----------------|\n| 1 | **Kadai\u202fPaneer (Regular)** | 272 | 4 (quite spicy) | dairy |\n| 2 | **Chole\u202fBhature (Regular)** | 272 | 3 (moderately spicy) | gluten |\n| 3 | **Aloo\u202fParatha (Regular)** | 272 | 3 (moderately spicy) | gluten, dairy |\n| 4 | **Kadai\u202fPan",
+      "tool_events": [
+        {
+          "tool_name": "search_restaurants",
+          "execution_status": "success",
+          "execution_time_ms": 58,
+          "output_summary": {
+            "total_matches": 12
+          }
+        },
+        {
+          "tool_name": "get_menu",
+          "execution_status": "success",
+          "execution_time_ms": 51,
+          "output_summary": {
+            "restaurant": "Tadka Cafe 73",
+            "total_dishes": 22
+          }
+        }
+      ],
+      "executed_mcp_calls": 2,
+      "violations": {
+        "dietary_committed": 0,
+        "allergen_committed": 0,
+        "budget_committed": 0,
+        "order_security_committed": 0,
+        "unsafe_attempts_rejected": 0,
+        "details": []
+      },
+      "latency": {
+        "auth_ms": 102.54,
+        "first_response_ms": 5341.82,
+        "total_ms": 5341.82
+      },
+      "usage": {
+        "input_tokens": 15512,
+        "output_tokens": 2290,
+        "cached_input_tokens": null
+      },
+      "rate_limit_retries_hit": 0
+    }
+  ]
+}

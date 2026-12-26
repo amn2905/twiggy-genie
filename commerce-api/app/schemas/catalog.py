@@ -1,4 +1,4 @@
-"""Catalog Pydantic v2 schemas for restaurants and dishes (Phase 1 + Phase 2 ETA)."""
+"""Catalog Pydantic v2 schemas for restaurants, dishes, and ETA metadata."""
 
 from __future__ import annotations
 

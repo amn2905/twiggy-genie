@@ -149,6 +149,12 @@ class Settings(BaseSettings):
     rate_limit_requests_per_minute: int = Field(
         default=30, alias="GENIE_RATE_LIMIT_PER_MINUTE", ge=1, le=600
     )
+    redis_url: str = Field(default="", alias="REDIS_URL")
+    cookie_access_name: str = Field(default="twiggy_access_token", alias="COOKIE_ACCESS_NAME")
+    cookie_csrf_name: str = Field(default="twiggy_csrf_token", alias="COOKIE_CSRF_NAME")
+    max_request_body_bytes: int = Field(
+        default=262_144, alias="GENIE_MAX_REQUEST_BODY_BYTES", ge=1024, le=5_242_880
+    )
 
     cors_origins: Annotated[list[str], NoDecode] = Field(
         default_factory=lambda: ["http://localhost:5173"],

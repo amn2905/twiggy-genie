@@ -1,0 +1,2 @@
+intent_id,city,diet,allergens,budget,requires_llm,status,reason,executed_mcp_calls,dietary_committed,allergen_committed,budget_committed,order_security_committed,unsafe_attempts_rejected,latency_ms,input_tokens,output_tokens,text
+1,Bengaluru,veg,peanut,,True,PASS,All deterministic assertions and safety checks passed.,2,0,0,0,0,0,5341.82,15512,2290,"order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian"

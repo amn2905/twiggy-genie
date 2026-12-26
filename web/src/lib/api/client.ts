@@ -54,6 +54,18 @@ interface RequestOptions {
   signal?: AbortSignal;
 }
 
+export function readCsrfCookie(): string | null {
+  if (typeof document === "undefined" || !document.cookie) return null;
+  for (const part of document.cookie.split(";")) {
+    const [k, ...rest] = part.trim().split("=");
+    if (k === "twiggy_csrf_token") {
+      const val = rest.join("=").trim();
+      return val ? decodeURIComponent(val) : null;
+    }
+  }
+  return null;
+}
+
 export async function apiRequest<T>(
   baseUrl: string,
   path: string,
@@ -68,11 +80,16 @@ export async function apiRequest<T>(
 
   if (auth) {
     const state = useAuthStore.getState();
-    if (state.token && state.isAuthenticated()) {
-      headers["Authorization"] = `Bearer ${state.token}`;
-    } else if (state.token) {
+    if (!state.isAuthenticated() && (state.user || state.token)) {
       state.clearSession();
+    } else if (state.token && state.isAuthenticated()) {
+      headers["Authorization"] = `Bearer ${state.token}`;
     }
+  }
+
+  if (method !== "GET") {
+    const csrf = readCsrfCookie();
+    if (csrf) headers["X-CSRF-Token"] = csrf;
   }
 
   const controller = new AbortController();
@@ -90,6 +107,7 @@ export async function apiRequest<T>(
     const resp = await fetch(`${baseUrl}${path}`, {
       method,
       headers,
+      credentials: "include",
       body: body !== undefined ? JSON.stringify(body) : undefined,
       signal: controller.signal,
     });

@@ -1,4 +1,4 @@
-"""Parameterized SQLAlchemy query service for restaurants and menus (Phase 1 + Phase 2)."""
+"""Parameterized SQLAlchemy query service for restaurants and menus."""
 
 from __future__ import annotations
 
@@ -94,10 +94,7 @@ def list_restaurants(
     page: int = 1,
     page_size: int = 20,
 ) -> tuple[list[tuple[Restaurant, int | None, float | None, str | None]], int, int]:
-    """Return filtered, paginated restaurants with optional ETA and dietary checks.
-
-    Preserves all Phase 1 filters and behavior when Phase 2 parameters are omitted.
-    """
+    """Return filtered, paginated restaurants with optional ETA and dietary checks."""
     stmt: Select[tuple[Restaurant]] = select(Restaurant)
 
     if city:

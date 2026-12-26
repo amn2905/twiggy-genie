@@ -89,7 +89,10 @@ describe("Authentication and protected routes", () => {
       expect(screen.getByText("Genie Dashboard")).toBeInTheDocument();
     });
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(sessionStorage.getItem("twiggy_genie_session")).toContain("jwt.test.token");
+    // Raw JWT must NOT be persisted in sessionStorage or localStorage (HttpOnly cookie handles reload auth).
+    const stored = sessionStorage.getItem("twiggy_genie_session") || "";
+    expect(stored).not.toContain("jwt.test.token");
+    expect(stored).toContain("asha@example.com");
     expect(localStorage.getItem("twiggy_genie_session")).toBeNull();
   });
 });

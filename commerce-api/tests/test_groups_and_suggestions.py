@@ -169,6 +169,7 @@ def test_group_order_full_lifecycle_security_and_independent_guardrails(api_clie
 
     # Outsider without invite/membership cannot read group.
     assert client.get(f"/api/groups/{pub_id}", headers={"Authorization": f"Bearer {outsider_tok}"}).status_code == 403
+    client.cookies.clear()
     assert client.get(f"/api/groups/{pub_id}").status_code == 401
 
     # Member joins authenticated (Jain).

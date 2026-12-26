@@ -43,6 +43,11 @@ class Settings(BaseSettings):
     enable_dns_rebinding_protection: bool = Field(
         default=True, alias="MCP_ENABLE_DNS_REBINDING_PROTECTION"
     )
+    redis_url: str = Field(default="", alias="REDIS_URL")
+    rate_limit_per_minute: int = Field(default=120, alias="MCP_RATE_LIMIT_PER_MINUTE", ge=1, le=5000)
+    max_request_body_bytes: int = Field(
+        default=1_048_576, alias="MCP_MAX_REQUEST_BODY_BYTES", ge=1024, le=10_485_760
+    )
 
     @field_validator("commerce_api_base_url")
     @classmethod

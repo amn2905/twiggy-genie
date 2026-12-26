@@ -10,6 +10,7 @@ from contextlib import asynccontextmanager
 import httpx
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.api import chat, conversations, health, suggestions
@@ -24,16 +25,35 @@ _SAFE_REQ_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 
 
 class RequestContextMiddleware(BaseHTTPMiddleware):
+    def __init__(self, app, *, settings: Settings | None = None):
+        super().__init__(app)
+        self._settings = settings
+
     async def dispatch(self, request: Request, call_next):
         incoming = request.headers.get("X-Request-ID", "").strip()
         req_id = incoming if incoming and _SAFE_REQ_ID_RE.match(incoming) else str(uuid.uuid4())
         tok = request_id_ctx.set(req_id)
-        t0 = time.perf_counter()
+        is_prod = bool(self._settings and self._settings.app_env.strip().lower() == "production")
         try:
+            if self._settings is not None:
+                cl = request.headers.get("content-length")
+                if cl and cl.isdigit() and int(cl) > self._settings.max_request_body_bytes:
+                    resp = JSONResponse(
+                        status_code=413,
+                        content={"error": {"code": "PAYLOAD_TOO_LARGE", "message": "Request body too large.", "request_id": req_id}},
+                    )
+                    resp.headers["X-Request-ID"] = req_id
+                    return resp
             resp = await call_next(request)
         finally:
             request_id_ctx.reset(tok)
         resp.headers["X-Request-ID"] = req_id
+        resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+        resp.headers.setdefault("X-Frame-Options", "DENY")
+        resp.headers.setdefault("Referrer-Policy", "no-referrer")
+        resp.headers.setdefault("Permissions-Policy", "geolocation=(), microphone=(), camera=()")
+        if is_prod:
+            resp.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
         return resp
 
 
@@ -60,6 +80,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.rate_limiter = UserRequestLimiter(
             max_concurrent=cfg.max_concurrent_requests_per_user,
             max_per_minute=cfg.rate_limit_requests_per_minute,
+            redis_url=cfg.redis_url,
         )
         try:
             yield
@@ -90,13 +111,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
             app.dependency_overrides[get_db] = _override_get_db
 
-    app.add_middleware(RequestContextMiddleware)
+    app.add_middleware(RequestContextMiddleware, settings=cfg)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=cfg.cors_origins,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
-        allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
+        allow_headers=["Authorization", "Content-Type", "X-Request-ID", "X-CSRF-Token"],
     )
 
     app.include_router(health.router)

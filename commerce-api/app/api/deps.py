@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 
 import jwt
-from fastapi import Depends, Header
+from fastapi import Depends, Header, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
@@ -71,21 +71,46 @@ def _authenticate_jwt(
     return JwtAuthContext(user=user, jti=jti, expires_at=expires_at)
 
 
+_UNSAFE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+
+
+def _extract_cookie_jwt_with_csrf(request: Request, settings: Settings) -> str | None:
+    if not settings.cookie_auth_enabled:
+        return None
+    cookie_jwt = request.cookies.get(settings.cookie_access_name, "").strip()
+    if not cookie_jwt:
+        return None
+    if request.method.upper() in _UNSAFE_METHODS:
+        csrf_cookie = request.cookies.get(settings.cookie_csrf_name, "").strip()
+        csrf_header = request.headers.get("X-CSRF-Token", "").strip()
+        if not csrf_cookie or not csrf_header or not constant_time_equals(csrf_cookie, csrf_header):
+            raise AppError(
+                "Missing or invalid CSRF token for cookie-authenticated request.",
+                code="CSRF_VALIDATION_FAILED",
+                status_code=403,
+            )
+    return cookie_jwt
+
+
 def get_current_jwt_context(
+    request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> JwtAuthContext:
-    """Require a valid, unrevoked JWT access token."""
-    if credentials is None or credentials.scheme.lower() != "bearer":
-        raise AppError("Authentication required.", code="AUTH_REQUIRED", status_code=401)
-    if credentials.credentials.startswith(MCP_TOKEN_PREFIX):
-        raise AppError(
-            "This endpoint requires a user session JWT, not an MCP bearer token.",
-            code="JWT_REQUIRED",
-            status_code=403,
-        )
-    return _authenticate_jwt(credentials.credentials, db, settings)
+    """Require a valid, unrevoked JWT access token (Bearer header or HttpOnly cookie + CSRF)."""
+    if credentials is not None and credentials.scheme.lower() == "bearer":
+        if credentials.credentials.startswith(MCP_TOKEN_PREFIX):
+            raise AppError(
+                "This endpoint requires a user session JWT, not an MCP bearer token.",
+                code="JWT_REQUIRED",
+                status_code=403,
+            )
+        return _authenticate_jwt(credentials.credentials, db, settings)
+    cookie_jwt = _extract_cookie_jwt_with_csrf(request, settings)
+    if cookie_jwt:
+        return _authenticate_jwt(cookie_jwt, db, settings)
+    raise AppError("Authentication required.", code="AUTH_REQUIRED", status_code=401)
 
 
 def get_current_jwt_user(
@@ -96,34 +121,41 @@ def get_current_jwt_user(
 
 
 def get_current_user(
+    request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> User:
-    """Authenticate either a session JWT or an active scoped MCP bearer token."""
-    if credentials is None or credentials.scheme.lower() != "bearer":
-        raise AppError("Authentication required.", code="AUTH_REQUIRED", status_code=401)
-
-    raw_token = credentials.credentials.strip()
-    if raw_token.startswith(MCP_TOKEN_PREFIX):
-        user, _token_record = resolve_mcp_token(db, raw_token)
-        return user
-    return _authenticate_jwt(raw_token, db, settings).user
+    """Authenticate a session JWT (Bearer or HttpOnly cookie + CSRF) or active MCP bearer token."""
+    if credentials is not None and credentials.scheme.lower() == "bearer":
+        raw_token = credentials.credentials.strip()
+        if raw_token.startswith(MCP_TOKEN_PREFIX):
+            user, _token_record = resolve_mcp_token(db, raw_token)
+            return user
+        return _authenticate_jwt(raw_token, db, settings).user
+    cookie_jwt = _extract_cookie_jwt_with_csrf(request, settings)
+    if cookie_jwt:
+        return _authenticate_jwt(cookie_jwt, db, settings).user
+    raise AppError("Authentication required.", code="AUTH_REQUIRED", status_code=401)
 
 
 def get_optional_current_user(
+    request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> User | None:
-    """Return authenticated user if Bearer header is supplied, else None."""
-    if credentials is None or credentials.scheme.lower() != "bearer":
-        return None
-    raw_token = credentials.credentials.strip()
-    if raw_token.startswith(MCP_TOKEN_PREFIX):
-        user, _token_record = resolve_mcp_token(db, raw_token)
-        return user
-    return _authenticate_jwt(raw_token, db, settings).user
+    """Return authenticated user if Bearer header or cookie is supplied, else None."""
+    if credentials is not None and credentials.scheme.lower() == "bearer":
+        raw_token = credentials.credentials.strip()
+        if raw_token.startswith(MCP_TOKEN_PREFIX):
+            user, _token_record = resolve_mcp_token(db, raw_token)
+            return user
+        return _authenticate_jwt(raw_token, db, settings).user
+    cookie_jwt = _extract_cookie_jwt_with_csrf(request, settings)
+    if cookie_jwt:
+        return _authenticate_jwt(cookie_jwt, db, settings).user
+    return None
 
 
 def require_internal_service(
@@ -149,29 +181,32 @@ def require_internal_service(
 
 
 def require_user_or_mcp_scope(required_scope: str):
-    """Authenticate a session JWT or an MCP token that explicitly grants required_scope."""
+    """Authenticate a session JWT (Bearer or HttpOnly cookie + CSRF) or scoped MCP token."""
 
     def _dependency(
+        request: Request,
         credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
         db: Session = Depends(get_db),
         settings: Settings = Depends(get_settings),
     ) -> User:
-        if credentials is None or credentials.scheme.lower() != "bearer":
-            raise AppError("Authentication required.", code="AUTH_REQUIRED", status_code=401)
-
-        raw_token = credentials.credentials.strip()
-        if raw_token.startswith(MCP_TOKEN_PREFIX):
-            user, token_record = resolve_mcp_token(db, raw_token)
-            scopes = set(token_record.scopes or [])
-            if required_scope not in scopes:
-                raise AppError(
-                    f"MCP token is missing required scope '{required_scope}'.",
-                    code="INSUFFICIENT_SCOPE",
-                    status_code=403,
-                    details={"required_scope": required_scope},
-                )
-            return user
-        return _authenticate_jwt(raw_token, db, settings).user
+        if credentials is not None and credentials.scheme.lower() == "bearer":
+            raw_token = credentials.credentials.strip()
+            if raw_token.startswith(MCP_TOKEN_PREFIX):
+                user, token_record = resolve_mcp_token(db, raw_token)
+                scopes = set(token_record.scopes or [])
+                if required_scope not in scopes:
+                    raise AppError(
+                        f"MCP token is missing required scope '{required_scope}'.",
+                        code="INSUFFICIENT_SCOPE",
+                        status_code=403,
+                        details={"required_scope": required_scope},
+                    )
+                return user
+            return _authenticate_jwt(raw_token, db, settings).user
+        cookie_jwt = _extract_cookie_jwt_with_csrf(request, settings)
+        if cookie_jwt:
+            return _authenticate_jwt(cookie_jwt, db, settings).user
+        raise AppError("Authentication required.", code="AUTH_REQUIRED", status_code=401)
 
     return _dependency
 

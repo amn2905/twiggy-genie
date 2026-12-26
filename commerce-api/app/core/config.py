@@ -89,18 +89,32 @@ class Settings(BaseSettings):
         default=15, alias="ETA_FALLBACK_TRAVEL_MINUTES", ge=1, le=180
     )
 
-    # Weather adapter (Open-Meteo free non-commercial API, CC BY 4.0 attribution; no API key required)
+    # Weather adapter (Open-Meteo free tier is strictly NON-COMMERCIAL, CC BY 4.0 attribution;
+    # commercial deployments require a paid customer-api.open-meteo.com plan, self-hosting, or WEATHER_ENABLED=false).
     weather_enabled: bool = Field(default=True, alias="WEATHER_ENABLED")
     weather_provider: str = Field(default="open_meteo", alias="WEATHER_PROVIDER")
     open_meteo_base_url: str = Field(
         default="https://api.open-meteo.com/v1/forecast", alias="OPEN_METEO_BASE_URL"
     )
+    open_meteo_api_key: str = Field(default="", alias="OPEN_METEO_API_KEY")
+    weather_license_acknowledged: bool = Field(default=False, alias="WEATHER_LICENSE_ACKNOWLEDGED")
     weather_timeout_seconds: float = Field(
         default=4.0, alias="WEATHER_TIMEOUT_SECONDS", gt=0.5, le=30.0
     )
     weather_cache_ttl_seconds: int = Field(
         default=900, alias="WEATHER_CACHE_TTL_SECONDS", ge=30, le=86400
     )
+    default_timezone: str = Field(default="Asia/Kolkata", alias="DEFAULT_TIMEZONE")
+
+    # Production hardening: cookies, CSRF, Redis rate limiting, request body limits
+    cookie_auth_enabled: bool = Field(default=True, alias="COOKIE_AUTH_ENABLED")
+    cookie_secure: bool = Field(default=False, alias="COOKIE_SECURE")
+    cookie_samesite: str = Field(default="lax", alias="COOKIE_SAMESITE")
+    cookie_access_name: str = Field(default="twiggy_access_token", alias="COOKIE_ACCESS_NAME")
+    cookie_csrf_name: str = Field(default="twiggy_csrf_token", alias="COOKIE_CSRF_NAME")
+    redis_url: str = Field(default="", alias="REDIS_URL")
+    rate_limit_enabled: bool = Field(default=True, alias="RATE_LIMIT_ENABLED")
+    max_request_body_bytes: int = Field(default=1_048_576, alias="MAX_REQUEST_BODY_BYTES", ge=1024, le=10_485_760)
 
     # Order status simulator (simulation timings, not real restaurant SLAs)
     order_sim_enabled: bool = Field(default=True, alias="ORDER_SIM_ENABLED")
@@ -147,6 +161,35 @@ class Settings(BaseSettings):
     @classmethod
     def _normalize_log_level(cls, value: str) -> str:
         return value.strip().upper()
+
+    @field_validator("cookie_samesite")
+    @classmethod
+    def _validate_samesite(cls, value: str) -> str:
+        cleaned = value.strip().lower()
+        if cleaned not in {"lax", "strict", "none"}:
+            raise ValueError("COOKIE_SAMESITE must be 'lax', 'strict', or 'none'.")
+        return cleaned
+
+    def validate_production_safety(self) -> None:
+        """Fail fast on insecure defaults when APP_ENV == 'production'."""
+        if self.app_env.strip().lower() != "production":
+            return
+        problems: list[str] = []
+        weak_markers = ("replace_with", "change_me", "placeholder", "qa_only", "eval_only")
+        if len(self.jwt_secret_key) < 32 or any(m in self.jwt_secret_key.lower() for m in weak_markers):
+            problems.append("JWT_SECRET_KEY must be >= 32 non-placeholder chars in production.")
+        if len(self.internal_service_secret) < 32 or any(m in self.internal_service_secret.lower() for m in weak_markers):
+            problems.append("INTERNAL_SERVICE_SECRET must be >= 32 non-placeholder chars in production.")
+        if "*" in self.cors_origins:
+            problems.append("CORS_ORIGINS must not contain '*' when credentials are allowed.")
+        if self.cookie_auth_enabled and not self.cookie_secure:
+            problems.append("COOKIE_SECURE must be true in production.")
+        if self.rate_limit_enabled and not self.redis_url.strip():
+            problems.append("REDIS_URL is required for distributed rate limiting in production.")
+        if self.order_sim_enabled:
+            problems.append("ORDER_SIM_ENABLED should be false in production.")
+        if problems:
+            raise ValueError("Unsafe production configuration: " + " | ".join(problems))
 
 
 @lru_cache(maxsize=1)

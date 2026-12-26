@@ -28,7 +28,7 @@ export function listAvailableVoices(): SpeechSynthesisVoice[] {
 
 export function sanitizeTextForSpeech(markdown: string): string {
   return markdown
-    .replace(/\|[-:\s]+\|/g, " ")
+    .replace(/\|(?:\s|:|-)+\|/g, " ")
     .replace(/\|/g, ", ")
     .replace(/[`*_#>]+/g, "")
     .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")

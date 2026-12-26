@@ -1,38 +1,28 @@
 {
-  "run_at": "2026-12-26T05:01:37.352654+00:00",
-  "git_commit": "12d646e",
+  "run_at": "2026-12-26T05:23:00Z",
+  "baseline_git_commit": "9792f65",
   "compose_project": "twiggy-genie-qa",
   "database_health": {
     "status": "ok",
     "connected": true,
     "database_name": "twiggy_genie_qa",
-    "server_version": "PostgreSQL 18.6 (Debian 18.6-1.pgdg13+2) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
-    "latency_ms": 0.74
+    "server_version": "PostgreSQL 18.6",
+    "restaurants": 120,
+    "dishes": 3000,
+    "orphan_dishes": 0
   },
-  "commerce_health": {
-    "status": "ok",
-    "service": "Twiggy Commerce API",
-    "version": "0.2.0",
-    "environment": "qa"
+  "redis_rate_limiter": {
+    "image": "redis:7-alpine",
+    "port": 6380,
+    "multi_instance_test": "PASS",
+    "live_login_429_probe": [401, 401, 401, 401, 401, 401, 401, 401, 401, 401, 401, 401, 401, 401, 401, 429, 429]
   },
-  "mcp_health": {
-    "status": "ok",
-    "service": "Twiggy MCP Server",
-    "version": "0.3.0",
-    "transport": "streamable-http",
-    "endpoint": "/mcp"
-  },
-  "mcp_ready": {
-    "status": "ready",
-    "commerce_api_reachable": true
-  },
-  "genie_health": {
-    "status": "ok",
-    "service": "Genie Agent API",
-    "version": "0.1.0",
-    "llm_provider": "openai_compatible",
-    "llm_model": "openai/gpt-oss-120b",
-    "llm_configured": true
+  "edge_hardening": {
+    "web_csp_present": true,
+    "web_server_version_hidden": true,
+    "commerce_413_payload_too_large": true,
+    "genie_413_payload_too_large": true,
+    "npm_audit_vulnerabilities": 0
   },
   "genie_ready": {
     "status": "ready",
@@ -42,5 +32,12 @@
     "encryption_configured": true,
     "llm_configured": true
   },
-  "web_health": "ok"
+  "dev_database_untouched": {
+    "database_name": "twiggy_genie",
+    "restaurants": 120,
+    "dishes": 3000,
+    "users": 1,
+    "orders": 0
+  },
+  "release_decision": "NOT READY FOR PRODUCTION"
 }
