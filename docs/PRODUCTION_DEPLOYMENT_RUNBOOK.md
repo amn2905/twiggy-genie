@@ -94,8 +94,8 @@ Startup validation: `commerce-api` provides `Settings.validate_production_safety
 
 ## 5. Pre-Launch Checklist (Manual Ops Sign-off)
 
-- [ ] `pip-audit` and `Trivy` HIGH/CRITICAL findings remediated and CI-gated.
-- [ ] `web/Dockerfile` migrated to unprivileged Nginx (`nginxinc/nginx-unprivileged`) and base images digest-pinned.
+- [ ] `npm audit`, `pip-audit`, and `trivy` CI gates enabled; upgrade `web/Dockerfile` from `nginx:1.27-alpine` (Alpine `3.21` EOL warning) to a supported Alpine `3.22+` `nginxinc/nginx-unprivileged` image on port `8080`.
+- [ ] Python images already digest-pinned to `python:3.12-alpine@sha256:3ed2b2d6f92e4b4fce1ae0ea0e6759f05799626387ec288962e947565ab7d3dc`; split `pytest` into `requirements-dev.txt` for slimmer production builds.
 - [ ] Independent third-party penetration test signed off (see [qa/EXTERNAL_PENTEST_SCOPE.md](../qa/EXTERNAL_PENTEST_SCOPE.md)).
 - [ ] Full 40-intent evaluation completed on target release commit with zero unresolved failures or safety violations.
 - [ ] Manual physical microphone/speaker voice acceptance matrix signed off.
