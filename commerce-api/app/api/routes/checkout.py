@@ -5,7 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Body, Depends, Path, status
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user, get_db
+from app.api.deps import get_db, require_user_or_mcp_scope
 from app.core.config import Settings, get_settings
 from app.models.user import User
 from app.schemas.checkout import (
@@ -29,7 +29,7 @@ router = APIRouter(prefix="/api/checkout", tags=["checkout"])
 @router.post("/preview", response_model=OrderPreviewResponse, status_code=status.HTTP_201_CREATED)
 def preview_checkout(
     payload: PreviewOrderRequest | None = Body(default=None),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_user_or_mcp_scope("mcp:order")),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> OrderPreviewResponse:
@@ -45,7 +45,7 @@ def preview_checkout(
 )
 def approve_budget_override_route(
     confirmation_id: str = Path(..., min_length=1, max_length=256),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_user_or_mcp_scope("mcp:order")),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> ApprovalResponse:
@@ -60,7 +60,7 @@ def approve_budget_override_route(
 )
 def approve_high_value_route(
     confirmation_id: str = Path(..., min_length=1, max_length=256),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_user_or_mcp_scope("mcp:order")),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> ApprovalResponse:
@@ -71,7 +71,7 @@ def approve_high_value_route(
 @router.post("/place-order", response_model=OrderDetailResponse, status_code=status.HTTP_201_CREATED)
 def place_order_route(
     payload: PlaceOrderRequest,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_user_or_mcp_scope("mcp:order")),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> OrderDetailResponse:

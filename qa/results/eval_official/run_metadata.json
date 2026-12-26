@@ -1,0 +1,21 @@
+{
+  "run_id": "eval-20261226T050545Z-b9e304",
+  "started_at": "2026-12-26T05:04:18.898807+00:00",
+  "completed_at": "2026-12-26T05:05:45.167504+00:00",
+  "git_commit": "unknown",
+  "dataset_version": "twiggy_genie_v1",
+  "eval_code_version": "1.0.0",
+  "python_version": "3.12.16",
+  "platform": "Linux-6.6.87.2-microsoft-standard-WSL2-x86_64-with-glibc2.41",
+  "random_seed": 42,
+  "llm_provider": "openai_compatible",
+  "llm_model": "openai/gpt-oss-120b",
+  "llm_configured": true,
+  "pricing_config": {
+    "currency": "USD",
+    "input_price_per_1m": null,
+    "output_price_per_1m": null,
+    "cached_input_price_per_1m": null
+  },
+  "eval_database_name": "twiggy_genie_qa"
+}

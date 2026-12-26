@@ -7,7 +7,7 @@ import { Eye, EyeOff, Loader2, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { BrandLogo } from "@/components/common/BrandLogo";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { authApi } from "@/lib/api/auth";
@@ -75,7 +75,7 @@ export function LoginPage() {
       <main className="flex flex-1 items-center justify-center px-4 py-10">
         <Card className="w-full max-w-md border-line shadow-card">
           <CardHeader className="space-y-2 pb-4">
-            <CardTitle className="text-2xl font-bold tracking-tight">Sign in to Twiggy Genie</CardTitle>
+            <h1 className="text-2xl font-bold tracking-tight text-ink">Sign in to Twiggy Genie</h1>
             <CardDescription>
               Access your personal dietary guardrails, live cart, and order history.
             </CardDescription>

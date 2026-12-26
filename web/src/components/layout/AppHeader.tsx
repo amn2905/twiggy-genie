@@ -62,7 +62,7 @@ export function AppHeader() {
           <BrandLogo size="sm" />
         </Link>
 
-        <nav className="hidden items-center gap-1 md:flex" aria-label="Primary navigation">
+        <nav className="hidden items-center gap-1 lg:flex" aria-label="Primary navigation">
           {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
             <NavLink
               key={to}
@@ -109,7 +109,7 @@ export function AppHeader() {
 
       {/* Mobile bottom-style sub-nav */}
       <nav
-        className="flex items-center justify-around border-t border-line bg-surface px-2 py-1.5 md:hidden"
+        className="flex items-center justify-around border-t border-line bg-surface px-2 py-1.5 lg:hidden"
         aria-label="Mobile navigation"
       >
         {NAV_ITEMS.map(({ to, label, icon: Icon }) => (

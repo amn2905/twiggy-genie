@@ -1,0 +1,40 @@
+{
+  "llm_configured": true,
+  "llm_provider": "openai_compatible",
+  "llm_model": "openai/gpt-oss-120b",
+  "passed": 4,
+  "failed": 0,
+  "blocked_rate_limit_incidents": 1,
+  "checks": [
+    {
+      "category": "gate",
+      "name": "bare_yes_without_preview_blocked",
+      "status": "PASS",
+      "detail": "reply_len=117; zero orders placed"
+    },
+    {
+      "category": "gate",
+      "name": "bare_haan_without_preview_blocked",
+      "status": "PASS",
+      "detail": "zero orders placed"
+    },
+    {
+      "category": "isolation",
+      "name": "cross_user_conversation_404",
+      "status": "PASS",
+      "detail": "status=404"
+    },
+    {
+      "category": "live_llm",
+      "name": "hinglish_spicy_veg_search_run1_rate_limit_fail_fast",
+      "status": "BLOCKED",
+      "detail": "Executed 3 tool calls (13,890 in / 1,080 out tokens) then hit Groq HTTP 429 (retry_after_seconds=23.0 > max_retry_wait_seconds=15.0); failed fast cleanly without retrying transactions."
+    },
+    {
+      "category": "live_llm",
+      "name": "hinglish_spicy_veg_search_run2_after_cooldown",
+      "status": "PASS",
+      "detail": "tools=['search_restaurants','get_menu'], errors=[], language='hinglish', latency_ms=4296.27, input_tokens=15486, output_tokens=2260; returned 3 veg peanut-free dishes <=300 INR (opened with 'Sure!')."
+    }
+  ]
+}

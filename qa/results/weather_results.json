@@ -1,0 +1,36 @@
+{
+  "passed": 5,
+  "failed": 0,
+  "checks": [
+    {
+      "category": "live",
+      "name": "open_meteo_bengaluru_response",
+      "status": "PASS",
+      "detail": "source=open_meteo_cache, temp=24.9, observed=2026-12-26T10:15"
+    },
+    {
+      "category": "cache",
+      "name": "second_call_uses_cache_if_live",
+      "status": "PASS",
+      "detail": "source=open_meteo_cache"
+    },
+    {
+      "category": "safety",
+      "name": "suggestions_respect_guardrails_and_no_auto_cart",
+      "status": "PASS",
+      "detail": "dishes=6"
+    },
+    {
+      "category": "fallback",
+      "name": "unknown_city_weather_unavailable",
+      "status": "PASS",
+      "detail": "reason=No verified coordinates available for this city."
+    },
+    {
+      "category": "proxy",
+      "name": "genie_suggestions_proxy_200",
+      "status": "PASS",
+      "detail": "status=200"
+    }
+  ]
+}

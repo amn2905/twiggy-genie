@@ -1,0 +1,51 @@
+{
+  "routesChecked": 11,
+  "routesWithIssues": [],
+  "details": [
+    {
+      "route": "/",
+      "issues": []
+    },
+    {
+      "route": "/login",
+      "issues": []
+    },
+    {
+      "route": "/register",
+      "issues": []
+    },
+    {
+      "route": "/genie",
+      "issues": []
+    },
+    {
+      "route": "/restaurants",
+      "issues": []
+    },
+    {
+      "route": "/restaurants/R001",
+      "issues": []
+    },
+    {
+      "route": "/groups",
+      "issues": []
+    },
+    {
+      "route": "/groups/create",
+      "issues": []
+    },
+    {
+      "route": "/orders",
+      "issues": []
+    },
+    {
+      "route": "/profile",
+      "issues": []
+    },
+    {
+      "route": "/settings",
+      "issues": []
+    }
+  ],
+  "note": "Automated DOM checks (lang, title, h1, form labels, button names, reduced-motion). Manual screen-reader and full WCAG contrast audits remain recommended."
+}

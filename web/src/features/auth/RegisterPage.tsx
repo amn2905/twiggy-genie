@@ -7,7 +7,7 @@ import { Check, Eye, EyeOff, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { BrandLogo } from "@/components/common/BrandLogo";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { authApi } from "@/lib/api/auth";
@@ -117,9 +117,9 @@ export function RegisterPage() {
       <main className="flex flex-1 items-center justify-center px-4 py-8">
         <Card className="w-full max-w-2xl border-line shadow-card">
           <CardHeader className="space-y-2 pb-4">
-            <CardTitle className="text-2xl font-bold tracking-tight">
+            <h1 className="text-2xl font-bold tracking-tight text-ink">
               Create your Twiggy Genie account
-            </CardTitle>
+            </h1>
             <CardDescription>
               Set your dietary rules, allergens, and default budget once—our backend enforces them on every order.
             </CardDescription>

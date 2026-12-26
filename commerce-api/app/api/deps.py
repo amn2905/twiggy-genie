@@ -148,6 +148,34 @@ def require_internal_service(
         )
 
 
+def require_user_or_mcp_scope(required_scope: str):
+    """Authenticate a session JWT or an MCP token that explicitly grants required_scope."""
+
+    def _dependency(
+        credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
+        db: Session = Depends(get_db),
+        settings: Settings = Depends(get_settings),
+    ) -> User:
+        if credentials is None or credentials.scheme.lower() != "bearer":
+            raise AppError("Authentication required.", code="AUTH_REQUIRED", status_code=401)
+
+        raw_token = credentials.credentials.strip()
+        if raw_token.startswith(MCP_TOKEN_PREFIX):
+            user, token_record = resolve_mcp_token(db, raw_token)
+            scopes = set(token_record.scopes or [])
+            if required_scope not in scopes:
+                raise AppError(
+                    f"MCP token is missing required scope '{required_scope}'.",
+                    code="INSUFFICIENT_SCOPE",
+                    status_code=403,
+                    details={"required_scope": required_scope},
+                )
+            return user
+        return _authenticate_jwt(raw_token, db, settings).user
+
+    return _dependency
+
+
 __all__ = [
     "get_db",
     "JwtAuthContext",
@@ -155,5 +183,6 @@ __all__ = [
     "get_current_jwt_user",
     "get_current_user",
     "get_optional_current_user",
+    "require_user_or_mcp_scope",
     "require_internal_service",
 ]

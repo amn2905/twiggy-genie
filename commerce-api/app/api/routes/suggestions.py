@@ -5,7 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user, get_db
+from app.api.deps import get_db, require_user_or_mcp_scope
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
 from app.models.user import User
@@ -18,7 +18,7 @@ router = APIRouter(prefix="/api/suggestions", tags=["suggestions"])
 def get_suggestions(
     max_budget: int | None = Query(default=None, gt=0, le=1000000),
     limit: int = Query(default=8, ge=1, le=20),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_user_or_mcp_scope("mcp:read")),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> dict:

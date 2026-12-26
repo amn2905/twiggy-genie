@@ -18,7 +18,7 @@ from app.core.config import Settings, get_settings
 from app.core.errors import AppError
 from app.core.security import GROUP_MEMBER_PREFIX, MCP_TOKEN_PREFIX
 from app.database.session import get_session_factory
-from app.models.group import GroupOrder
+from app.models.group import GroupOrder, GroupOrderMember
 from app.models.user import User
 from app.schemas.checkout import ApprovalResponse, OrderPreviewResponse
 from app.schemas.group import (
@@ -269,8 +269,9 @@ def checkout_approve_budget(
     payload: GroupCheckoutConfirmRequest,
     user: User = Depends(get_current_jwt_user),
     db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
 ) -> ApprovalResponse:
-    return group_service.approve_group_budget(db, group_ref, user, payload.confirmation_id)
+    return group_service.approve_group_budget(db, group_ref, user, payload.confirmation_id, settings)
 
 
 @router.post("/{group_ref}/checkout/approve-high-value", response_model=ApprovalResponse, status_code=status.HTTP_200_OK)
@@ -279,8 +280,9 @@ def checkout_approve_high_value(
     payload: GroupCheckoutConfirmRequest,
     user: User = Depends(get_current_jwt_user),
     db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
 ) -> ApprovalResponse:
-    return group_service.approve_group_high_value(db, group_ref, user, payload.confirmation_id)
+    return group_service.approve_group_high_value(db, group_ref, user, payload.confirmation_id, settings)
 
 
 @router.post("/{group_ref}/checkout/confirm", response_model=OrderDetailResponse, status_code=status.HTTP_201_CREATED)
@@ -303,10 +305,12 @@ async def stream_group_events(
     db: Session = Depends(get_db),
 ) -> StreamingResponse:
     """Lightweight SSE stream notifying participants when the shared cart updates."""
-    group, _member = group_service.resolve_group_actor(
+    group, member = group_service.resolve_group_actor(
         db, group_ref, user=actor.user, raw_member_token=actor.raw_member_token
     )
     gid = group.id
+    member_id = member.id
+    member_token_hash = member.access_token_hash
     session_factory = get_session_factory()
 
     async def event_gen():
@@ -315,6 +319,15 @@ async def stream_group_events(
             if await request.is_disconnected():
                 break
             with session_factory() as poll_db:
+                member_row = poll_db.execute(
+                    select(GroupOrderMember.id, GroupOrderMember.access_token_hash).where(
+                        GroupOrderMember.id == member_id,
+                        GroupOrderMember.group_order_id == gid,
+                    )
+                ).first()
+                if member_row is None or member_row[1] != member_token_hash:
+                    yield 'event: group.revoked\ndata: {"reason":"membership_removed"}\n\n'
+                    break
                 row = poll_db.execute(
                     select(GroupOrder.status, GroupOrder.updated_at).where(GroupOrder.id == gid)
                 ).first()
@@ -325,6 +338,8 @@ async def stream_group_events(
                     last_marker = marker
                     payload = json.dumps({"status": row[0], "updated_at": row[1].isoformat()})
                     yield f"event: group.updated\ndata: {payload}\n\n"
+                    if row[0] in {"CANCELLED", "EXPIRED"}:
+                        break
                 else:
                     yield ": keepalive\n\n"
             await asyncio.sleep(2.0)

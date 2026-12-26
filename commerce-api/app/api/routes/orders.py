@@ -7,7 +7,7 @@ import uuid
 from fastapi import APIRouter, Body, Depends, status
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user, get_db
+from app.api.deps import get_db, require_user_or_mcp_scope
 from app.models.user import User
 from app.schemas.order import CancelOrderRequest, OrderDetailResponse, OrderSummaryResponse
 from app.services.order_service import (
@@ -23,7 +23,7 @@ router = APIRouter(prefix="/api/orders", tags=["orders"])
 
 @router.get("", response_model=list[OrderSummaryResponse], status_code=status.HTTP_200_OK)
 def get_orders(
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_user_or_mcp_scope("mcp:read")),
     db: Session = Depends(get_db),
 ) -> list[OrderSummaryResponse]:
     """List orders belonging strictly to the authenticated user."""
@@ -34,7 +34,7 @@ def get_orders(
 @router.get("/{order_id}", response_model=OrderDetailResponse, status_code=status.HTTP_200_OK)
 def get_order_detail(
     order_id: uuid.UUID,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_user_or_mcp_scope("mcp:read")),
     db: Session = Depends(get_db),
 ) -> OrderDetailResponse:
     """Return a single user-owned order with immutable items and status history."""
@@ -46,7 +46,7 @@ def get_order_detail(
 def cancel_order(
     order_id: uuid.UUID,
     payload: CancelOrderRequest | None = Body(default=None),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_user_or_mcp_scope("mcp:order")),
     db: Session = Depends(get_db),
 ) -> OrderDetailResponse:
     """Cancel a user-owned order if still in a cancellable lifecycle state."""

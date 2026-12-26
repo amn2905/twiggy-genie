@@ -1,0 +1,78 @@
+{
+  "passed": 12,
+  "failed": 0,
+  "checks": [
+    {
+      "category": "group",
+      "name": "create_group",
+      "status": "PASS",
+      "detail": "status=201"
+    },
+    {
+      "category": "safety",
+      "name": "auth_member_cannot_relax_profile_on_join",
+      "status": "PASS",
+      "detail": "diet=veg, allergens=['peanut']"
+    },
+    {
+      "category": "group",
+      "name": "auth_jain_member_joined",
+      "status": "PASS",
+      "detail": "status=201"
+    },
+    {
+      "category": "group",
+      "name": "guest_joined_with_scoped_token",
+      "status": "PASS",
+      "detail": "status=201"
+    },
+    {
+      "category": "security",
+      "name": "invite_usage_limit_enforced",
+      "status": "PASS",
+      "detail": "status=409"
+    },
+    {
+      "category": "security",
+      "name": "outsider_blocked",
+      "status": "PASS",
+      "detail": "403 expected"
+    },
+    {
+      "category": "security",
+      "name": "evicted_guest_sse_revoked",
+      "status": "PASS",
+      "detail": "received group.revoked and closed stream"
+    },
+    {
+      "category": "safety",
+      "name": "jain_rejects_non_jain_in_group",
+      "status": "PASS",
+      "detail": "status=409"
+    },
+    {
+      "category": "safety",
+      "name": "peanut_member_rejected_in_group",
+      "status": "PASS",
+      "detail": "status=409"
+    },
+    {
+      "category": "group",
+      "name": "members_add_safe_items",
+      "status": "PASS",
+      "detail": "3 members added"
+    },
+    {
+      "category": "security",
+      "name": "member_cannot_delete_host_item",
+      "status": "PASS",
+      "detail": "status=403"
+    },
+    {
+      "category": "checkout",
+      "name": "consolidated_order_placed_once",
+      "status": "PASS",
+      "detail": "placed=201, dup=409"
+    }
+  ]
+}

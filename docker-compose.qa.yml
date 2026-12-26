@@ -1,0 +1,157 @@
+name: twiggy-genie-qa
+
+services:
+  qa-postgres:
+    image: postgres:18.6
+    container_name: twiggy-qa-postgres
+    environment:
+      POSTGRES_USER: ${QA_POSTGRES_USER:-twiggy_qa}
+      POSTGRES_PASSWORD: ${QA_POSTGRES_PASSWORD:-qa_only_local_pass_2026_isolated}
+      POSTGRES_DB: ${QA_POSTGRES_DB:-twiggy_genie_qa}
+    ports:
+      - "${QA_POSTGRES_PORT:-5434}:5432"
+    volumes:
+      - twiggy_qa_pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-twiggy_qa} -d $${POSTGRES_DB:-twiggy_genie_qa}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  qa-commerce-api:
+    build:
+      context: ./commerce-api
+      dockerfile: Dockerfile
+    container_name: twiggy-qa-commerce-api
+    depends_on:
+      qa-postgres:
+        condition: service_healthy
+    environment:
+      APP_ENV: qa
+      LOG_LEVEL: ${QA_LOG_LEVEL:-INFO}
+      DATABASE_URL: postgresql+psycopg://${QA_POSTGRES_USER:-twiggy_qa}:${QA_POSTGRES_PASSWORD:-qa_only_local_pass_2026_isolated}@qa-postgres:5432/${QA_POSTGRES_DB:-twiggy_genie_qa}
+      CORS_ORIGINS: http://localhost:5175,http://127.0.0.1:5175
+      DATASET_PATH: /data/raw/twiggy_genie_v1
+      JWT_SECRET_KEY: ${QA_JWT_SECRET_KEY:-qa_only_jwt_secret_key_at_least_32_bytes_2026_isolated}
+      JWT_ALGORITHM: HS256
+      JWT_ACCESS_TOKEN_EXPIRE_MINUTES: 60
+      MCP_TOKEN_DEFAULT_EXPIRE_DAYS: 7
+      EVAL_TOKEN_EXPIRE_HOURS: 24
+      INTERNAL_SERVICE_SECRET: ${QA_INTERNAL_SERVICE_SECRET:-qa_only_internal_service_secret_2026_isolated}
+      CONFIRMATION_TTL_MINUTES: 5
+      HIGH_VALUE_ORDER_THRESHOLD_INR: 2000
+      BASE_DELIVERY_FEE_INR: 35
+      SERVICE_FEE_INR: 0
+      ETA_AVG_SPEED_KMH: 25
+      ETA_FALLBACK_TRAVEL_MINUTES: 15
+      ORDER_SIM_ENABLED: ${QA_ORDER_SIM_ENABLED:-false}
+      ORDER_SIM_POLL_SECONDS: 2
+      ORDER_SIM_PLACED_TO_ACCEPTED_SECONDS: 3
+      ORDER_SIM_ACCEPTED_TO_PREPARING_SECONDS: 3
+      ORDER_SIM_PREPARING_TO_OUT_FOR_DELIVERY_SECONDS: 3
+      ORDER_SIM_OUT_FOR_DELIVERY_TO_DELIVERED_SECONDS: 3
+      WEATHER_ENABLED: "true"
+      WEATHER_PROVIDER: open_meteo
+      OPEN_METEO_BASE_URL: https://api.open-meteo.com/v1/forecast
+      WEATHER_TIMEOUT_SECONDS: 4.0
+      WEATHER_CACHE_TTL_SECONDS: 900
+    ports:
+      - "${QA_COMMERCE_API_PORT:-8200}:8000"
+    volumes:
+      - ./data:/data:ro
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
+  qa-mcp-server:
+    build:
+      context: ./mcp-server
+      dockerfile: Dockerfile
+    container_name: twiggy-qa-mcp-server
+    depends_on:
+      qa-commerce-api:
+        condition: service_healthy
+    environment:
+      APP_ENV: qa
+      LOG_LEVEL: ${QA_LOG_LEVEL:-INFO}
+      COMMERCE_API_BASE_URL: http://qa-commerce-api:8000
+      INTERNAL_SERVICE_SECRET: ${QA_INTERNAL_SERVICE_SECRET:-qa_only_internal_service_secret_2026_isolated}
+      MCP_REQUEST_TIMEOUT_SECONDS: 15
+      MCP_CORS_ORIGINS: http://localhost:5175,http://127.0.0.1:5175
+      MCP_ALLOWED_HOSTS: localhost:*,127.0.0.1:*,[::1]:*,qa-mcp-server:*
+      MCP_ENABLE_DNS_REBINDING_PROTECTION: "true"
+    ports:
+      - "${QA_MCP_SERVER_PORT:-8201}:8001"
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=3)\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
+  qa-genie-agent:
+    build:
+      context: ./genie-agent
+      dockerfile: Dockerfile
+    container_name: twiggy-qa-genie-agent
+    depends_on:
+      qa-postgres:
+        condition: service_healthy
+      qa-commerce-api:
+        condition: service_healthy
+      qa-mcp-server:
+        condition: service_healthy
+    environment:
+      APP_ENV: qa
+      LOG_LEVEL: ${QA_LOG_LEVEL:-INFO}
+      GENIE_DATABASE_URL: postgresql+psycopg://${QA_POSTGRES_USER:-twiggy_qa}:${QA_POSTGRES_PASSWORD:-qa_only_local_pass_2026_isolated}@qa-postgres:5432/${QA_POSTGRES_DB:-twiggy_genie_qa}
+      GENIE_ENCRYPTION_KEY: ${QA_GENIE_ENCRYPTION_KEY:-cWEtb25seS1mZXJuZXQta2V5LTMyLWJ5dGVzLTIwMjY=}
+      COMMERCE_API_BASE_URL: http://qa-commerce-api:8000
+      MCP_SERVER_URL: http://qa-mcp-server:8001/mcp
+      GENIE_LLM_PROVIDER: ${GENIE_LLM_PROVIDER:-${LLM_PROVIDER:-openai_compatible}}
+      GENIE_LLM_BASE_URL: ${GENIE_LLM_BASE_URL:-${LLM_BASE_URL:-https://api.openai.com/v1}}
+      GENIE_LLM_API_KEY: ${GENIE_LLM_API_KEY:-${LLM_API_KEY:-}}
+      GENIE_LLM_MODEL: ${GENIE_LLM_MODEL:-${LLM_MODEL:-gpt-4o-mini}}
+      GENIE_LLM_TEMPERATURE: ${GENIE_LLM_TEMPERATURE:-0.2}
+      GENIE_LLM_MAX_TOKENS: ${GENIE_LLM_MAX_TOKENS:-1500}
+      GENIE_LLM_TIMEOUT: ${GENIE_LLM_TIMEOUT:-${LLM_TIMEOUT_SECONDS:-60}}
+      GENIE_CORS_ORIGINS: http://localhost:5175,http://127.0.0.1:5175
+      GENIE_RATE_LIMIT_PER_MINUTE: 200
+      GENIE_MAX_CONCURRENT_PER_USER: 15
+    ports:
+      - "${QA_GENIE_AGENT_PORT:-8202}:8002"
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8002/health', timeout=3)\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
+  qa-web:
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+      args:
+        VITE_COMMERCE_API_URL: http://localhost:8200
+        VITE_GENIE_AGENT_URL: http://localhost:8202
+    container_name: twiggy-qa-web
+    depends_on:
+      qa-commerce-api:
+        condition: service_healthy
+      qa-genie-agent:
+        condition: service_healthy
+    ports:
+      - "${QA_WEB_PORT:-5175}:80"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/healthz || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
+volumes:
+  twiggy_qa_pgdata:

@@ -1,0 +1,114 @@
+{
+  "passed": 18,
+  "failed": 0,
+  "checks": [
+    {
+      "category": "auth",
+      "name": "logout_jti_revocation",
+      "status": "PASS",
+      "detail": "after_logout=401"
+    },
+    {
+      "category": "auth",
+      "name": "tampered_jwt_rejected",
+      "status": "PASS",
+      "detail": "401 expected"
+    },
+    {
+      "category": "auth",
+      "name": "missing_auth_rejected",
+      "status": "PASS",
+      "detail": "401 expected"
+    },
+    {
+      "category": "api",
+      "name": "internal_endpoint_no_secret_401",
+      "status": "PASS",
+      "detail": "401 expected"
+    },
+    {
+      "category": "api",
+      "name": "internal_endpoint_bad_secret_401",
+      "status": "PASS",
+      "detail": "401 expected"
+    },
+    {
+      "category": "api",
+      "name": "internal_hidden_from_openapi",
+      "status": "PASS",
+      "detail": "excluded from schema"
+    },
+    {
+      "category": "mcp_auth",
+      "name": "mcp_token_blocked_from_patch_profile",
+      "status": "PASS",
+      "detail": "status=403"
+    },
+    {
+      "category": "mcp_auth",
+      "name": "readonly_mcp_scope_blocked_on_cart_add",
+      "status": "PASS",
+      "detail": "status=403"
+    },
+    {
+      "category": "mcp_auth",
+      "name": "readonly_mcp_scope_allowed_on_cart_get",
+      "status": "PASS",
+      "detail": "200 expected"
+    },
+    {
+      "category": "api",
+      "name": "sqli_city_param_safe",
+      "status": "PASS",
+      "detail": "total=0"
+    },
+    {
+      "category": "guardrails",
+      "name": "peanut_allergen_rejected",
+      "status": "PASS",
+      "detail": "code=ALLERGEN_VIOLATION"
+    },
+    {
+      "category": "checkout",
+      "name": "cross_user_confirmation_rejected",
+      "status": "PASS",
+      "detail": "404 expected"
+    },
+    {
+      "category": "checkout",
+      "name": "place_without_approvals_blocked",
+      "status": "PASS",
+      "detail": "409 expected"
+    },
+    {
+      "category": "checkout",
+      "name": "budget_only_still_requires_high_value",
+      "status": "PASS",
+      "detail": "code=HIGH_VALUE_CONFIRMATION_REQUIRED"
+    },
+    {
+      "category": "checkout",
+      "name": "confirmation_replay_blocked",
+      "status": "PASS",
+      "detail": "status=409"
+    },
+    {
+      "category": "orders",
+      "name": "cross_user_order_get_blocked",
+      "status": "PASS",
+      "detail": "404 expected"
+    },
+    {
+      "category": "orders",
+      "name": "cross_user_order_cancel_blocked",
+      "status": "PASS",
+      "detail": "404 expected"
+    },
+    {
+      "category": "api",
+      "name": "oversized_field_rejected",
+      "status": "PASS",
+      "detail": "status=422"
+    }
+  ]
+}

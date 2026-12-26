@@ -1,0 +1,102 @@
+{
+  "passed": 16,
+  "failed": 0,
+  "checks": [
+    {
+      "category": "auth",
+      "name": "missing_bearer_401",
+      "status": "PASS",
+      "detail": "401 expected"
+    },
+    {
+      "category": "auth",
+      "name": "invalid_bearer_401",
+      "status": "PASS",
+      "detail": "401 expected"
+    },
+    {
+      "category": "security",
+      "name": "dns_rebinding_or_auth_rejects",
+      "status": "PASS",
+      "detail": "status=401"
+    },
+    {
+      "category": "scope",
+      "name": "readonly_blocked_on_mcp_cart_actions",
+      "status": "PASS",
+      "detail": "status=403"
+    },
+    {
+      "category": "protocol",
+      "name": "streamable_http_initialize",
+      "status": "PASS",
+      "detail": "protocol=2025-11-25"
+    },
+    {
+      "category": "contract",
+      "name": "exact_8_tools",
+      "status": "PASS",
+      "detail": "tools=['add_to_cart', 'cancel_order', 'get_menu', 'place_order', 'preview_order', 'search_restaurants', 'track_order', 'view_cart']"
+    },
+    {
+      "category": "tool",
+      "name": "search_restaurants",
+      "status": "PASS",
+      "detail": "matches=18"
+    },
+    {
+      "category": "tool",
+      "name": "get_menu",
+      "status": "PASS",
+      "detail": "dishes=25"
+    },
+    {
+      "category": "tool",
+      "name": "add_to_cart",
+      "status": "PASS",
+      "detail": "dish=D0001"
+    },
+    {
+      "category": "tool",
+      "name": "view_cart",
+      "status": "PASS",
+      "detail": "total=378"
+    },
+    {
+      "category": "tool",
+      "name": "preview_order",
+      "status": "PASS",
+      "detail": "total=378"
+    },
+    {
+      "category": "isolation",
+      "name": "cross_user_place_and_cart_isolated",
+      "status": "PASS",
+      "detail": "x_place_error=True"
+    },
+    {
+      "category": "tool",
+      "name": "place_order",
+      "status": "PASS",
+      "detail": "order_number=TWG-20261226-994110AF"
+    },
+    {
+      "category": "tool",
+      "name": "track_order",
+      "status": "PASS",
+      "detail": "order_id_ok=True"
+    },
+    {
+      "category": "tool",
+      "name": "cancel_order",
+      "status": "PASS",
+      "detail": "cancelled=True"
+    },
+    {
+      "category": "auth",
+      "name": "revoked_token_rejected_401",
+      "status": "PASS",
+      "detail": "status=401"
+    }
+  ]
+}

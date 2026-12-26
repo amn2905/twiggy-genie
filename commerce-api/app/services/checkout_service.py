@@ -504,7 +504,8 @@ def place_order(
     ) = _verify_live_cart_matches_confirmation(session, user, confirmation, settings)
 
     profile = user.profile
-    assert profile is not None
+    if profile is None:
+        raise AppError("User profile not found.", code="PROFILE_NOT_FOUND", status_code=404)
 
     # Re-evaluate thresholds against current profile budget & config (prevents lowering bypass).
     current_budget_eval = evaluate_budget_and_high_value(

@@ -1,0 +1,17 @@
+{
+  "speechRecognitionSupported": true,
+  "speechSynthesisSupported": true,
+  "voiceCount": 8,
+  "indianVoices": [
+    {
+      "name": "Microsoft Heera - English (India)",
+      "lang": "en-IN"
+    },
+    {
+      "name": "Microsoft Ravi - English (India)",
+      "lang": "en-IN"
+    }
+  ],
+  "physicalHardwareTested": false,
+  "note": "Headless Chromium probe only; real microphone/speaker hardware testing requires manual human verification."
+}

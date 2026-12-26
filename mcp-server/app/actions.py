@@ -23,6 +23,19 @@ def _error_response(exc: McpDomainError) -> JSONResponse:
     return JSONResponse(exc.to_payload(), status_code=exc.status_code)
 
 
+def _require_order_scope(principal) -> JSONResponse | None:
+    scopes = set(getattr(principal, "scopes", ()) or ())
+    if "mcp:order" not in scopes:
+        return _error_response(
+            McpDomainError(
+                "INSUFFICIENT_SCOPE",
+                "MCP token is missing required scope 'mcp:order'.",
+                status_code=403,
+            )
+        )
+    return None
+
+
 def build_action_routes(client_provider) -> list[Route]:
     async def _read_json(request: Request) -> dict:
         try:
@@ -33,6 +46,8 @@ def build_action_routes(client_provider) -> list[Route]:
 
     async def approve_budget(request: Request) -> JSONResponse:
         principal = get_current_principal()
+        if (err := _require_order_scope(principal)) is not None:
+            return err
         body = await _read_json(request)
         conf_id = str(body.get("confirmation_id", "")).strip()
         if not conf_id:
@@ -52,6 +67,8 @@ def build_action_routes(client_provider) -> list[Route]:
 
     async def approve_high_value(request: Request) -> JSONResponse:
         principal = get_current_principal()
+        if (err := _require_order_scope(principal)) is not None:
+            return err
         body = await _read_json(request)
         conf_id = str(body.get("confirmation_id", "")).strip()
         if not conf_id:
@@ -71,6 +88,8 @@ def build_action_routes(client_provider) -> list[Route]:
 
     async def update_cart_item(request: Request) -> JSONResponse:
         principal = get_current_principal()
+        if (err := _require_order_scope(principal)) is not None:
+            return err
         item_id = request.path_params["item_id"]
         body = await _read_json(request)
         quantity = body.get("quantity")
@@ -92,6 +111,8 @@ def build_action_routes(client_provider) -> list[Route]:
 
     async def remove_cart_item(request: Request) -> JSONResponse:
         principal = get_current_principal()
+        if (err := _require_order_scope(principal)) is not None:
+            return err
         item_id = request.path_params["item_id"]
         try:
             client: CommerceApiClient = client_provider()
@@ -106,6 +127,8 @@ def build_action_routes(client_provider) -> list[Route]:
 
     async def clear_cart(_request: Request) -> JSONResponse:
         principal = get_current_principal()
+        if (err := _require_order_scope(principal)) is not None:
+            return err
         try:
             client: CommerceApiClient = client_provider()
             data = await client.request(

@@ -1,0 +1,96 @@
+{
+  "passed": 15,
+  "failed": 0,
+  "checks": [
+    {
+      "category": "auth",
+      "name": "register_and_profile_language",
+      "status": "PASS",
+      "detail": "preferred_language persisted"
+    },
+    {
+      "category": "auth",
+      "name": "duplicate_email_409",
+      "status": "PASS",
+      "detail": "status=409"
+    },
+    {
+      "category": "auth",
+      "name": "wrong_password_401",
+      "status": "PASS",
+      "detail": "status=401"
+    },
+    {
+      "category": "auth",
+      "name": "unknown_email_401",
+      "status": "PASS",
+      "detail": "status=401"
+    },
+    {
+      "category": "eval_token",
+      "name": "contract_shape_201",
+      "status": "PASS",
+      "detail": "status=201"
+    },
+    {
+      "category": "catalog",
+      "name": "bengaluru_open_restaurants",
+      "status": "PASS",
+      "detail": "total=18"
+    },
+    {
+      "category": "catalog",
+      "name": "missing_restaurant_404",
+      "status": "PASS",
+      "detail": "404 expected"
+    },
+    {
+      "category": "catalog",
+      "name": "r001_menu_25_dishes",
+      "status": "PASS",
+      "detail": "total=25"
+    },
+    {
+      "category": "guardrails",
+      "name": "closed_restaurant_rejected",
+      "status": "PASS",
+      "detail": "status=409"
+    },
+    {
+      "category": "guardrails",
+      "name": "veg_rejects_nonveg",
+      "status": "PASS",
+      "detail": "code=DIETARY_VIOLATION"
+    },
+    {
+      "category": "cart",
+      "name": "add_valid_dish",
+      "status": "PASS",
+      "detail": "qty=7"
+    },
+    {
+      "category": "cart",
+      "name": "mixed_restaurant_rejected",
+      "status": "PASS",
+      "detail": "status=409"
+    },
+    {
+      "category": "checkout",
+      "name": "dual_approval_flags_set",
+      "status": "PASS",
+      "detail": "total=2436"
+    },
+    {
+      "category": "checkout",
+      "name": "dual_approved_order_placed",
+      "status": "PASS",
+      "detail": "status=201"
+    },
+    {
+      "category": "orders",
+      "name": "order_cancel_succeeds",
+      "status": "PASS",
+      "detail": "status=200"
+    }
+  ]
+}

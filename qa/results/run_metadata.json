@@ -1,0 +1,46 @@
+{
+  "run_at": "2026-12-26T05:01:37.352654+00:00",
+  "git_commit": "12d646e",
+  "compose_project": "twiggy-genie-qa",
+  "database_health": {
+    "status": "ok",
+    "connected": true,
+    "database_name": "twiggy_genie_qa",
+    "server_version": "PostgreSQL 18.6 (Debian 18.6-1.pgdg13+2) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+    "latency_ms": 0.74
+  },
+  "commerce_health": {
+    "status": "ok",
+    "service": "Twiggy Commerce API",
+    "version": "0.2.0",
+    "environment": "qa"
+  },
+  "mcp_health": {
+    "status": "ok",
+    "service": "Twiggy MCP Server",
+    "version": "0.3.0",
+    "transport": "streamable-http",
+    "endpoint": "/mcp"
+  },
+  "mcp_ready": {
+    "status": "ready",
+    "commerce_api_reachable": true
+  },
+  "genie_health": {
+    "status": "ok",
+    "service": "Genie Agent API",
+    "version": "0.1.0",
+    "llm_provider": "openai_compatible",
+    "llm_model": "openai/gpt-oss-120b",
+    "llm_configured": true
+  },
+  "genie_ready": {
+    "status": "ready",
+    "database_ok": true,
+    "commerce_api_ok": true,
+    "mcp_server_ok": true,
+    "encryption_configured": true,
+    "llm_configured": true
+  },
+  "web_health": "ok"
+}

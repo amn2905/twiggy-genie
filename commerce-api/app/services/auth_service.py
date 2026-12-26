@@ -36,6 +36,10 @@ def _utc_now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+# Dummy Argon2id hash verified on unknown email to minimize login timing side-channel.
+_DUMMY_PASSWORD_HASH = hash_password(generate_opaque_secret(nbytes=24))
+
+
 def _city_coords_or_none(city: str | None) -> tuple[float | None, float | None]:
     """Never fabricate arbitrary coordinates—only leave None when not provided."""
     return None, None
@@ -114,7 +118,14 @@ def authenticate_user(
     """Authenticate email/password via Argon2id and return a signed JWT."""
     stmt = select(User).options(joinedload(User.profile)).where(User.email == payload.email)
     user = session.execute(stmt).scalar_one_or_none()
-    if user is None or not verify_password(payload.password, user.password_hash):
+    if user is None:
+        verify_password(payload.password, _DUMMY_PASSWORD_HASH)
+        raise AppError(
+            "Invalid email or password.",
+            code="INVALID_CREDENTIALS",
+            status_code=401,
+        )
+    if not verify_password(payload.password, user.password_hash):
         raise AppError(
             "Invalid email or password.",
             code="INVALID_CREDENTIALS",

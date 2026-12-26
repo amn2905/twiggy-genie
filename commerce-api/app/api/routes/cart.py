@@ -7,7 +7,7 @@ import uuid
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user, get_db
+from app.api.deps import get_db, require_user_or_mcp_scope
 from app.core.config import Settings, get_settings
 from app.models.user import User
 from app.schemas.cart import CartItemAddRequest, CartItemUpdateRequest, CartResponse
@@ -24,7 +24,7 @@ router = APIRouter(prefix="/api/cart", tags=["cart"])
 
 @router.get("", response_model=CartResponse, status_code=status.HTTP_200_OK)
 def get_cart(
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_user_or_mcp_scope("mcp:read")),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> CartResponse:
@@ -35,7 +35,7 @@ def get_cart(
 @router.post("/items", response_model=CartResponse, status_code=status.HTTP_201_CREATED)
 def add_cart_item(
     payload: CartItemAddRequest,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_user_or_mcp_scope("mcp:order")),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> CartResponse:
@@ -47,7 +47,7 @@ def add_cart_item(
 def patch_cart_item(
     item_id: uuid.UUID,
     payload: CartItemUpdateRequest,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_user_or_mcp_scope("mcp:order")),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> CartResponse:
@@ -58,7 +58,7 @@ def patch_cart_item(
 @router.delete("/items/{item_id}", response_model=CartResponse, status_code=status.HTTP_200_OK)
 def delete_cart_item(
     item_id: uuid.UUID,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_user_or_mcp_scope("mcp:order")),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> CartResponse:
@@ -68,7 +68,7 @@ def delete_cart_item(
 
 @router.delete("", response_model=CartResponse, status_code=status.HTTP_200_OK)
 def empty_cart(
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_user_or_mcp_scope("mcp:order")),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> CartResponse:

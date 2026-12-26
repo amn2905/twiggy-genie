@@ -110,8 +110,11 @@ async def classify_semantic_gate_reply(
 
     Returns `(decision, reason)`. Always fails closed to AMBIGUOUS when uncertain.
     """
-    if input_mode == "voice" and stt_confidence is not None and stt_confidence < MIN_STT_CONFIDENCE_FOR_CONFIRM:
-        return GateDecision.AMBIGUOUS, "low_stt_confidence"
+    if input_mode == "voice":
+        if stt_confidence is None:
+            return GateDecision.AMBIGUOUS, "missing_stt_confidence"
+        if stt_confidence < MIN_STT_CONFIDENCE_FOR_CONFIRM:
+            return GateDecision.AMBIGUOUS, "low_stt_confidence"
 
     fast = classify_gate_reply(message, state=state)
     if fast in {GateDecision.APPROVE, GateDecision.DECLINE}:

@@ -1,0 +1,334 @@
+{
+  "passed": 19,
+  "failed": 0,
+  "checks": [
+    {
+      "area": "public",
+      "name": "landing_loads",
+      "status": "PASS",
+      "detail": "Twiggy Genie — AI Food Ordering"
+    },
+    {
+      "area": "auth",
+      "name": "protected_route_redirects",
+      "status": "PASS",
+      "detail": "http://localhost:5175/login"
+    },
+    {
+      "area": "auth",
+      "name": "ui_register_succeeds",
+      "status": "PASS",
+      "detail": "http://localhost:5175/onboarding"
+    },
+    {
+      "area": "security",
+      "name": "no_secrets_in_localstorage",
+      "status": "PASS",
+      "detail": "local="
+    },
+    {
+      "area": "route",
+      "name": "loads_/genie",
+      "status": "PASS",
+      "detail": "len=1086"
+    },
+    {
+      "area": "route",
+      "name": "loads_/restaurants",
+      "status": "PASS",
+      "detail": "len=1653"
+    },
+    {
+      "area": "route",
+      "name": "loads_/restaurants/R001",
+      "status": "PASS",
+      "detail": "len=3239"
+    },
+    {
+      "area": "route",
+      "name": "loads_/groups",
+      "status": "PASS",
+      "detail": "len=332"
+    },
+    {
+      "area": "route",
+      "name": "loads_/groups/create",
+      "status": "PASS",
+      "detail": "len=2577"
+    },
+    {
+      "area": "route",
+      "name": "loads_/orders",
+      "status": "PASS",
+      "detail": "len=258"
+    },
+    {
+      "area": "route",
+      "name": "loads_/profile",
+      "status": "PASS",
+      "detail": "len=691"
+    },
+    {
+      "area": "route",
+      "name": "loads_/settings",
+      "status": "PASS",
+      "detail": "len=666"
+    },
+    {
+      "area": "responsive",
+      "name": "zero_horizontal_overflow_5_viewports",
+      "status": "PASS",
+      "detail": "35 checks clean"
+    },
+    {
+      "area": "group_ui",
+      "name": "create_group_page_flow",
+      "status": "PASS",
+      "detail": "http://localhost:5175/group/grp_XAqq3xx90FAn"
+    },
+    {
+      "area": "security",
+      "name": "invite_link_uses_hash_fragment_only",
+      "status": "PASS",
+      "detail": "hash_fragment_verified"
+    },
+    {
+      "area": "a11y",
+      "name": "reduced_motion_loads",
+      "status": "PASS",
+      "detail": "prefers-reduced-motion: reduce"
+    },
+    {
+      "area": "security",
+      "name": "no_direct_db_or_mcp_browser_requests",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "area": "runtime",
+      "name": "zero_uncaught_pageerrors",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "area": "security",
+      "name": "no_inline_alert_scripts",
+      "status": "PASS",
+      "detail": "clean"
+    }
+  ],
+  "viewportChecks": [
+    {
+      "route": "/",
+      "width": 1440,
+      "height": 900,
+      "overflowPx": 0
+    },
+    {
+      "route": "/",
+      "width": 1280,
+      "height": 800,
+      "overflowPx": 0
+    },
+    {
+      "route": "/",
+      "width": 768,
+      "height": 1024,
+      "overflowPx": 0
+    },
+    {
+      "route": "/",
+      "width": 390,
+      "height": 844,
+      "overflowPx": 0
+    },
+    {
+      "route": "/",
+      "width": 360,
+      "height": 800,
+      "overflowPx": 0
+    },
+    {
+      "route": "/login",
+      "width": 1440,
+      "height": 900,
+      "overflowPx": 0
+    },
+    {
+      "route": "/login",
+      "width": 1280,
+      "height": 800,
+      "overflowPx": 0
+    },
+    {
+      "route": "/login",
+      "width": 768,
+      "height": 1024,
+      "overflowPx": 0
+    },
+    {
+      "route": "/login",
+      "width": 390,
+      "height": 844,
+      "overflowPx": 0
+    },
+    {
+      "route": "/login",
+      "width": 360,
+      "height": 800,
+      "overflowPx": 0
+    },
+    {
+      "route": "/genie",
+      "width": 1440,
+      "height": 900,
+      "overflowPx": 0
+    },
+    {
+      "route": "/genie",
+      "width": 1280,
+      "height": 800,
+      "overflowPx": 0
+    },
+    {
+      "route": "/genie",
+      "width": 768,
+      "height": 1024,
+      "overflowPx": 0
+    },
+    {
+      "route": "/genie",
+      "width": 390,
+      "height": 844,
+      "overflowPx": 0
+    },
+    {
+      "route": "/genie",
+      "width": 360,
+      "height": 800,
+      "overflowPx": 0
+    },
+    {
+      "route": "/restaurants",
+      "width": 1440,
+      "height": 900,
+      "overflowPx": 0
+    },
+    {
+      "route": "/restaurants",
+      "width": 1280,
+      "height": 800,
+      "overflowPx": 0
+    },
+    {
+      "route": "/restaurants",
+      "width": 768,
+      "height": 1024,
+      "overflowPx": 0
+    },
+    {
+      "route": "/restaurants",
+      "width": 390,
+      "height": 844,
+      "overflowPx": 0
+    },
+    {
+      "route": "/restaurants",
+      "width": 360,
+      "height": 800,
+      "overflowPx": 0
+    },
+    {
+      "route": "/groups",
+      "width": 1440,
+      "height": 900,
+      "overflowPx": 0
+    },
+    {
+      "route": "/groups",
+      "width": 1280,
+      "height": 800,
+      "overflowPx": 0
+    },
+    {
+      "route": "/groups",
+      "width": 768,
+      "height": 1024,
+      "overflowPx": 0
+    },
+    {
+      "route": "/groups",
+      "width": 390,
+      "height": 844,
+      "overflowPx": 0
+    },
+    {
+      "route": "/groups",
+      "width": 360,
+      "height": 800,
+      "overflowPx": 0
+    },
+    {
+      "route": "/orders",
+      "width": 1440,
+      "height": 900,
+      "overflowPx": 0
+    },
+    {
+      "route": "/orders",
+      "width": 1280,
+      "height": 800,
+      "overflowPx": 0
+    },
+    {
+      "route": "/orders",
+      "width": 768,
+      "height": 1024,
+      "overflowPx": 0
+    },
+    {
+      "route": "/orders",
+      "width": 390,
+      "height": 844,
+      "overflowPx": 0
+    },
+    {
+      "route": "/orders",
+      "width": 360,
+      "height": 800,
+      "overflowPx": 0
+    },
+    {
+      "route": "/profile",
+      "width": 1440,
+      "height": 900,
+      "overflowPx": 0
+    },
+    {
+      "route": "/profile",
+      "width": 1280,
+      "height": 800,
+      "overflowPx": 0
+    },
+    {
+      "route": "/profile",
+      "width": 768,
+      "height": 1024,
+      "overflowPx": 0
+    },
+    {
+      "route": "/profile",
+      "width": 390,
+      "height": 844,
+      "overflowPx": 0
+    },
+    {
+      "route": "/profile",
+      "width": 360,
+      "height": 800,
+      "overflowPx": 0
+    }
+  ],
+  "forbiddenRequests": [],
+  "consoleErrors": []
+}

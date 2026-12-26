@@ -46,10 +46,10 @@ def _parse_opt_float(name: str) -> float | None:
 def assert_isolated_eval_db_url(db_url: str) -> str:
     """Fail closed if the target DB URL does not explicitly name an isolated eval/test DB."""
     low = db_url.lower()
-    if "twiggy_genie_eval" not in low and "_eval" not in low and "_test" not in low:
+    if "twiggy_genie_eval" not in low and "_eval" not in low and "_test" not in low and "_qa" not in low:
         raise RuntimeError(
             "Refusing to run evaluation against non-isolated database URL! "
-            "Target database must contain 'twiggy_genie_eval', '_eval', or '_test'."
+            "Target database must contain 'twiggy_genie_eval', '_eval', '_test', or '_qa'."
         )
     if db_url.rstrip("/").endswith("/twiggy_genie"):
         raise RuntimeError("Refusing to run evaluation against the development database 'twiggy_genie'!")

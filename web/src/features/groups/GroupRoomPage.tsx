@@ -277,8 +277,16 @@ export function GroupRoomPage() {
                     <Button
                       size="sm"
                       onClick={() => {
-                        navigator.clipboard?.writeText(shareUrl);
-                        toast.success("Invite link copied!");
+                        if (!navigator.clipboard?.writeText) {
+                          toast.error("Clipboard unavailable. Copy the invite link manually.");
+                          return;
+                        }
+                        navigator.clipboard
+                          .writeText(shareUrl)
+                          .then(() => toast.success("Invite link copied!"))
+                          .catch(() =>
+                            toast.error("Clipboard permission denied. Copy the link manually."),
+                          );
                       }}
                     >
                       <Copy className="h-3.5 w-3.5" />

@@ -526,14 +526,9 @@ export function GeniePage() {
           finalizeAssistantMessage(assistantStreamId, {
             id: typeof d.message_id === "string" ? d.message_id : assistantStreamId,
           });
-          if (
-            d.state === "IDLE" &&
-            !["approve budget", "approve high-value"].includes(text.toLowerCase())
-          ) {
-            if (text.toLowerCase() === "cancel") {
-              setActivePreview(null);
-              setActiveApproval(null);
-            }
+          if (d.state === "IDLE") {
+            setActivePreview(null);
+            setActiveApproval(null);
           }
           if (typeof d.language === "string" && ["en", "hi", "hinglish"].includes(d.language)) {
             lastLanguageRef.current = d.language as "en" | "hi" | "hinglish";

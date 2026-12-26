@@ -91,3 +91,18 @@ def test_parse_bearer_token() -> None:
     assert _parse_bearer_token("Basic abc123") == ""
     assert _parse_bearer_token("Bearer   ") == ""
     assert _parse_bearer_token("") == ""
+
+
+def test_secret_scrub_extended_and_action_scope_guard() -> None:
+    from types import SimpleNamespace
+
+    from app.actions import _require_order_scope
+    from app.logging.setup import scrub_text
+
+    sample = "gsk_FakeTestKeyValue12345678 tg_inv_FakeInviteToken12345 tg_grp_FakeMemberToken12345"
+    assert scrub_text(sample) == "[REDACTED] [REDACTED] [REDACTED]"
+
+    ro_resp = _require_order_scope(SimpleNamespace(scopes=("mcp:read",)))
+    assert ro_resp is not None and ro_resp.status_code == 403
+    assert _require_order_scope(SimpleNamespace(scopes=("mcp:read", "mcp:order"))) is None
+

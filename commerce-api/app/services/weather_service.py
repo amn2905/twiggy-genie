@@ -7,9 +7,9 @@ Never fabricates coordinates—only queries verified DATASET_CITY_CENTROIDS (or 
 from __future__ import annotations
 
 import logging
+import math
 import time
 from dataclasses import dataclass
-from datetime import datetime, timezone
 from typing import Literal
 
 import httpx
@@ -87,6 +87,18 @@ def get_city_weather(
 
     coords: tuple[float, float] | None = None
     if user_lat is not None and user_lng is not None:
+        if (
+            not math.isfinite(user_lat)
+            or not math.isfinite(user_lng)
+            or not (-90.0 <= user_lat <= 90.0)
+            or not (-180.0 <= user_lng <= 180.0)
+        ):
+            return WeatherSnapshot(
+                available=False, city=city_label, condition="unknown",
+                temperature_c=None, precipitation_mm=None, cloud_cover_pct=None, weather_code=None,
+                observed_at=None, source="unavailable", is_stale=False, attribution=None,
+                reason="Invalid coordinates supplied.",
+            )
         coords = (user_lat, user_lng)
     elif city_label:
         coords = DATASET_CITY_CENTROIDS.get(city_label.lower())
@@ -122,12 +134,23 @@ def get_city_weather(
             raise httpx.HTTPStatusError("rate limited", request=resp.request, response=resp)
         resp.raise_for_status()
         body = resp.json()
-        cur = body.get("current") or {}
-        temp = float(cur["temperature_2m"]) if cur.get("temperature_2m") is not None else None
-        precip = float(cur["precipitation"]) if cur.get("precipitation") is not None else None
+        if not isinstance(body, dict):
+            raise ValueError("Weather payload must be a JSON object.")
+        cur = body.get("current")
+        if not isinstance(cur, dict):
+            raise ValueError("Weather payload missing 'current' object.")
+        temp_raw = cur.get("temperature_2m")
+        temp = float(temp_raw) if temp_raw is not None else None
+        if temp is not None and not math.isfinite(temp):
+            raise ValueError("Non-finite temperature value.")
+        precip_raw = cur.get("precipitation")
+        precip = float(precip_raw) if precip_raw is not None else None
+        if precip is not None and not math.isfinite(precip):
+            raise ValueError("Non-finite precipitation value.")
         wcode = int(cur["weather_code"]) if cur.get("weather_code") is not None else None
         cloud = int(cur["cloud_cover"]) if cur.get("cloud_cover") is not None else None
-        obs = str(cur.get("time") or datetime.now(timezone.utc).isoformat())
+        raw_time = cur.get("time")
+        obs = str(raw_time).strip() if isinstance(raw_time, str) and raw_time.strip() else None
         cond = _classify_weather(
             temperature_c=temp, precipitation_mm=precip, weather_code=wcode, cloud_cover=cloud
         )

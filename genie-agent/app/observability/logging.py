@@ -44,6 +44,20 @@ def scrub_text(text: str) -> str:
     return _SECRET_VALUE_RE.sub("[REDACTED]", text)
 
 
+class _SecretScrubFilter(logging.Filter):
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.msg, str):
+            record.msg = scrub_text(record.msg)
+        if record.args:
+            if isinstance(record.args, tuple):
+                record.args = tuple(scrub_text(a) if isinstance(a, str) else a for a in record.args)
+            elif isinstance(record.args, dict):
+                record.args = {
+                    k: scrub_text(v) if isinstance(v, str) else v for k, v in record.args.items()
+                }
+        return True
+
+
 def _redact(value: Any) -> Any:
     if isinstance(value, dict):
         return {
@@ -85,5 +99,6 @@ def configure_logging(level: str = "INFO") -> None:
     handler.setFormatter(JsonFormatter())
     root.handlers.clear()
     root.addHandler(handler)
+    logging.getLogger("uvicorn.access").addFilter(_SecretScrubFilter())
     logging.getLogger("httpx").setLevel(logging.WARNING)
     logging.getLogger("httpcore").setLevel(logging.WARNING)

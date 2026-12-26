@@ -529,9 +529,14 @@ def join_group_order(
         raise AppError("This group order has reached its participant limit.", code="GROUP_FULL", status_code=409)
 
     if user is not None and user.profile is not None:
+        _diet_strictness = {"nonveg": 0, "eggetarian": 1, "veg": 2, "jain": 3}
         display_name = sanitize_untrusted_text(payload.display_name or user.name)[:80]
-        diet = payload.diet or user.profile.diet
-        allergens = payload.allergens if payload.allergens is not None else list(user.profile.allergens or [])
+        # Never allow an authenticated user's join payload to silently relax their saved profile guardrails.
+        if payload.diet is not None and _diet_strictness.get(payload.diet, 0) >= _diet_strictness.get(user.profile.diet, 0):
+            diet = payload.diet
+        else:
+            diet = user.profile.diet
+        allergens = list(dict.fromkeys([*(user.profile.allergens or []), *(payload.allergens or [])]))
         role = "MEMBER"
         user_id = user.id
     else:
@@ -716,7 +721,8 @@ def update_group_item(
 
     restaurant = session.get(Restaurant, group.restaurant_id)
     dish = session.get(Dish, item.dish_id)
-    assert restaurant is not None and dish is not None
+    if restaurant is None or dish is None:
+        raise AppError("Dish is no longer available.", code="DISH_NOT_FOUND", status_code=404)
     validate_dish_for_user(_member_pseudo_profile(actor), restaurant, dish)
 
     item.quantity = quantity
@@ -1090,14 +1096,49 @@ def _lock_group_confirmation(
     return conf
 
 
+def _verify_live_group_matches_confirmation(
+    session: Session,
+    group: GroupOrder,
+    host: User,
+    conf: OrderConfirmation,
+    settings: Settings,
+):
+    """Re-verify live group items, prices, open restaurant, and member guardrails."""
+    revalidated = _revalidate_group_items_and_compute(session, group, host, settings)
+    restaurant, _triples, _preview_items, fp_items, subtotal, delivery_fee, service_fee, total_amount, _max_prep, _effective_budget = revalidated
+    address = conf.delivery_address or ""
+    live_fp = compute_cart_fingerprint(
+        user_id=str(host.id),
+        restaurant_id=restaurant.id,
+        items=fp_items,
+        subtotal=subtotal,
+        delivery_fee=delivery_fee,
+        service_fee=service_fee,
+        total_amount=total_amount,
+        delivery_address=address,
+    )
+    if live_fp != conf.cart_fingerprint or total_amount != conf.quoted_total:
+        conf.status = "invalidated"
+        session.commit()
+        raise AppError(
+            "Group cart contents or prices changed after preview. Generate a fresh preview.",
+            code="CART_MODIFIED_AFTER_PREVIEW",
+            status_code=409,
+        )
+    return revalidated
+
+
 def approve_group_budget(
-    session: Session, group_ref: str, host: User, raw_confirmation_id: str
+    session: Session, group_ref: str, host: User, raw_confirmation_id: str, settings: Settings
 ) -> ApprovalResponse:
     group = _load_group(session, group_ref, for_update=True)
     _require_host(group, host)
+    if group.status != "CHECKOUT_PENDING":
+        raise AppError(f"Cannot approve budget for a group in status '{group.status}'.", code="INVALID_GROUP_STATE", status_code=409)
     conf = _lock_group_confirmation(session, group, host, raw_confirmation_id)
     if not conf.requires_budget_override:
         raise AppError("Budget override approval is not required.", code="APPROVAL_NOT_REQUIRED", status_code=400)
+    _verify_live_group_matches_confirmation(session, group, host, conf, settings)
     now = _utc_now()
     conf.budget_override_approved = True
     conf.budget_override_approved_at = now
@@ -1121,13 +1162,16 @@ def approve_group_budget(
 
 
 def approve_group_high_value(
-    session: Session, group_ref: str, host: User, raw_confirmation_id: str
+    session: Session, group_ref: str, host: User, raw_confirmation_id: str, settings: Settings
 ) -> ApprovalResponse:
     group = _load_group(session, group_ref, for_update=True)
     _require_host(group, host)
+    if group.status != "CHECKOUT_PENDING":
+        raise AppError(f"Cannot approve high-value order for a group in status '{group.status}'.", code="INVALID_GROUP_STATE", status_code=409)
     conf = _lock_group_confirmation(session, group, host, raw_confirmation_id)
     if not conf.requires_high_value_confirm:
         raise AppError("High-value approval is not required.", code="APPROVAL_NOT_REQUIRED", status_code=400)
+    _verify_live_group_matches_confirmation(session, group, host, conf, settings)
     now = _utc_now()
     conf.high_value_approved = True
     conf.high_value_approved_at = now
@@ -1161,40 +1205,24 @@ def confirm_group_checkout(
     _require_host(group, host)
     if group.status == "PLACED":
         raise AppError("This group order has already been placed.", code="GROUP_ALREADY_PLACED", status_code=409)
+    if group.status != "CHECKOUT_PENDING":
+        raise AppError(f"Cannot confirm checkout for a group in status '{group.status}'.", code="INVALID_GROUP_STATE", status_code=409)
     conf = _lock_group_confirmation(session, group, host, raw_confirmation_id)
 
     (
         restaurant,
         triples,
         _preview_items,
-        fp_items,
+        _fp_items,
         subtotal,
         delivery_fee,
         service_fee,
         total_amount,
         _max_prep,
         effective_budget,
-    ) = _revalidate_group_items_and_compute(session, group, host, settings)
+    ) = _verify_live_group_matches_confirmation(session, group, host, conf, settings)
 
     address = conf.delivery_address or ""
-    live_fp = compute_cart_fingerprint(
-        user_id=str(host.id),
-        restaurant_id=restaurant.id,
-        items=fp_items,
-        subtotal=subtotal,
-        delivery_fee=delivery_fee,
-        service_fee=service_fee,
-        total_amount=total_amount,
-        delivery_address=address,
-    )
-    if live_fp != conf.cart_fingerprint or total_amount != conf.quoted_total:
-        conf.status = "invalidated"
-        session.commit()
-        raise AppError(
-            "Group cart contents or prices changed after preview. Generate a fresh preview.",
-            code="CART_MODIFIED_AFTER_PREVIEW",
-            status_code=409,
-        )
 
     budget_eval = evaluate_budget_and_high_value(
         default_budget=effective_budget,
