@@ -137,6 +137,17 @@ class Settings(BaseSettings):
     llm_input_cost_per_1m: float | None = Field(default=None, alias="GENIE_LLM_INPUT_COST_PER_1M")
     llm_output_cost_per_1m: float | None = Field(default=None, alias="GENIE_LLM_OUTPUT_COST_PER_1M")
 
+    # Optional server-side multilingual STT proxy (Whisper-compatible; disabled unless key set).
+    stt_api_key: str = Field(default="", alias="GENIE_STT_API_KEY")
+    stt_base_url: str = Field(
+        default="https://api.openai.com/v1", alias="GENIE_STT_BASE_URL"
+    )
+    stt_model: str = Field(default="whisper-1", alias="GENIE_STT_MODEL")
+    stt_timeout_seconds: float = Field(default=25.0, alias="GENIE_STT_TIMEOUT", gt=1.0)
+    max_stt_request_body_bytes: int = Field(
+        default=3_000_000, alias="GENIE_MAX_STT_REQUEST_BODY_BYTES", ge=65_536, le=6_000_000
+    )
+
     # Execution safety limits
     max_message_length: int = Field(default=2000, alias="GENIE_MAX_MESSAGE_LENGTH", ge=50, le=10000)
     max_history_messages: int = Field(default=20, alias="GENIE_MAX_HISTORY_MESSAGES", ge=2, le=100)
@@ -192,6 +203,12 @@ class Settings(BaseSettings):
     @property
     def llm_configured(self) -> bool:
         key = self.llm_api_key.strip()
+        low = key.lower()
+        return bool(key) and "replace_with" not in low and "placeholder" not in low
+
+    @property
+    def stt_configured(self) -> bool:
+        key = self.stt_api_key.strip()
         low = key.lower()
         return bool(key) and "replace_with" not in low and "placeholder" not in low
 

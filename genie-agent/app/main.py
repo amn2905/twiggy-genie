@@ -13,7 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
-from app.api import chat, conversations, health, suggestions
+from app.api import chat, conversations, health, stt, suggestions
 from app.api.deps import build_cipher_from_settings, get_db
 from app.config import Settings, get_settings
 from app.conversations.database import create_genie_engine
@@ -36,8 +36,13 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
         is_prod = bool(self._settings and self._settings.app_env.strip().lower() == "production")
         try:
             if self._settings is not None:
+                max_bytes = (
+                    self._settings.max_stt_request_body_bytes
+                    if request.url.path == "/api/genie/stt/transcribe"
+                    else self._settings.max_request_body_bytes
+                )
                 cl = request.headers.get("content-length")
-                if cl and cl.isdigit() and int(cl) > self._settings.max_request_body_bytes:
+                if cl and cl.isdigit() and int(cl) > max_bytes:
                     resp = JSONResponse(
                         status_code=413,
                         content={"error": {"code": "PAYLOAD_TOO_LARGE", "message": "Request body too large.", "request_id": req_id}},
@@ -124,6 +129,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(chat.router)
     app.include_router(conversations.router)
     app.include_router(suggestions.router)
+    app.include_router(stt.router)
     return app
 
 

@@ -159,8 +159,8 @@ services:
       context: ./web
       dockerfile: Dockerfile
       args:
-        VITE_COMMERCE_API_URL: http://localhost:8200
-        VITE_GENIE_AGENT_URL: http://localhost:8202
+        VITE_COMMERCE_API_URL: http://127.0.0.1:8200
+        VITE_GENIE_AGENT_URL: http://127.0.0.1:8202
     container_name: twiggy-qa-web
     depends_on:
       qa-commerce-api:

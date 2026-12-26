@@ -12,13 +12,13 @@
       "area": "auth",
       "name": "protected_route_redirects",
       "status": "PASS",
-      "detail": "http://localhost:5175/login"
+      "detail": "http://127.0.0.1:5175/login"
     },
     {
       "area": "auth",
       "name": "ui_register_succeeds",
       "status": "PASS",
-      "detail": "http://localhost:5175/onboarding"
+      "detail": "http://127.0.0.1:5175/onboarding"
     },
     {
       "area": "security",
@@ -36,7 +36,7 @@
       "area": "route",
       "name": "loads_/genie",
       "status": "PASS",
-      "detail": "len=1086"
+      "detail": "len=1110"
     },
     {
       "area": "route",
@@ -90,7 +90,7 @@
       "area": "group_ui",
       "name": "create_group_page_flow",
       "status": "PASS",
-      "detail": "http://localhost:5175/group/grp_9bL55pK6dfM6"
+      "detail": "http://127.0.0.1:5175/group/grp_GdRhs-z1l56k"
     },
     {
       "area": "security",

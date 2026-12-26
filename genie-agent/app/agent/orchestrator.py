@@ -22,6 +22,7 @@ from app.agent.intent_parser import parse_intent
 from app.agent.language import resolve_response_language
 from app.agent.planner import check_clarification_needed
 from app.agent.prompts import build_system_prompt
+from app.agent.response_builder import build_structured_response
 from app.agent.safety import (
     strip_sensitive_fields,
     validate_tool_arguments,
@@ -131,12 +132,14 @@ class GenieOrchestrator:
         language_preference: str | None = None,
         input_mode: str = "text",
         stt_confidence: float | None = None,
+        original_transcript: str | None = None,
     ) -> AsyncIterator[tuple[str, dict[str, Any]]]:
         started = time.perf_counter()
         total_input_tokens: int | None = None
         total_output_tokens: int | None = None
         tool_call_count = 0
         assistant_chunks: list[str] = []
+        turn_tool_results: list[tuple[str, dict[str, Any]]] = []
 
         existing_ctx = dict(conversation.context_json or {})
         effective_lang_pref = (
@@ -168,11 +171,19 @@ class GenieOrchestrator:
                 {"conversation_id": str(conversation.id), "title": conversation.title},
             )
 
+        user_meta: dict[str, Any] = {"input_mode": "voice" if input_mode == "voice" else "text"}
+        if input_mode == "voice":
+            if stt_confidence is not None:
+                user_meta["stt_confidence"] = round(float(stt_confidence), 4)
+            if original_transcript and original_transcript.strip():
+                user_meta["original_transcript"] = scrub_text(original_transcript.strip())[:2000]
+
         user_msg_row = repo.add_message(
             self.db,
             conversation_id=conversation.id,
             role="user",
             content=user_message,
+            metadata=user_meta,
         )
         yield make_sse_event(
             "message.started",
@@ -184,14 +195,37 @@ class GenieOrchestrator:
         )
 
         # Persist & finalize helper
-        def _finish_assistant(text: str, *, metadata: dict[str, Any] | None = None) -> tuple[str, dict[str, Any]]:
+        def _finish_assistant(
+            text: str,
+            *,
+            metadata: dict[str, Any] | None = None,
+            explicit_type: str | None = None,
+        ) -> tuple[str, dict[str, Any]]:
             safe_text = scrub_text(text)
+            structured = build_structured_response(
+                message=safe_text,
+                user_message=user_message,
+                response_language=response_language,
+                tool_results=turn_tool_results,
+                conversation_state=conversation.state,
+                explicit_type=explicit_type,  # type: ignore[arg-type]
+            )
+            merged_meta: dict[str, Any] = dict(metadata or {})
+            merged_meta.update(
+                {
+                    "response_type": structured.response_type,
+                    "speech_text": structured.speech_text,
+                    "response_language": structured.response_language,
+                    "structured_data": structured.structured_data,
+                    "suggested_actions": [a.model_dump() for a in structured.suggested_actions],
+                }
+            )
             msg = repo.add_message(
                 self.db,
                 conversation_id=conversation.id,
                 role="assistant",
                 content=safe_text,
-                metadata=metadata or {},
+                metadata=merged_meta,
             )
             elapsed_ms = round((time.perf_counter() - started) * 1000, 2)
             cost = estimate_cost_usd(
@@ -223,6 +257,11 @@ class GenieOrchestrator:
                     "state": conversation.state,
                     "status": "completed",
                     "language": response_language,
+                    "response_language": structured.response_language,
+                    "response_type": structured.response_type,
+                    "speech_text": structured.speech_text,
+                    "structured_data": structured.structured_data,
+                    "suggested_actions": [a.model_dump() for a in structured.suggested_actions],
                     "tool_calls": tool_call_count,
                     "latency_ms": elapsed_ms,
                     "usage": {
@@ -510,6 +549,7 @@ class GenieOrchestrator:
                     )
                     yield make_sse_event("tool.completed", {"tool": "place_order", "status": "success", "result_summary": summary_text})
                     safe_order = strip_sensitive_fields(res.payload)
+                    turn_tool_results.append(("place_order", safe_order))
                     yield make_sse_event("order.placed", safe_order)
                     reply = (
                         f"Your order **{res.payload.get('order_number')}** from **{res.payload.get('restaurant_name')}** "
@@ -518,7 +558,7 @@ class GenieOrchestrator:
                         f"ETA: ~{res.payload.get('eta_minutes', '?')} min."
                     )
                     yield make_sse_event("message.delta", {"content": reply})
-                    yield _finish_assistant(reply, metadata={"order_id": res.payload.get("order_id")})
+                    yield _finish_assistant(reply, metadata={"order_id": res.payload.get("order_id")}, explicit_type="order_placed")
                     return
 
             # Ambiguous response while waiting at a gate: stay safe and ask clearly.
@@ -649,6 +689,7 @@ class GenieOrchestrator:
                 )
                 yield make_sse_event("tool.completed", {"tool": "clear_cart", "status": "success", "result_summary": "Cleared your cart."})
                 reply = "Your cart has been cleared."
+                turn_tool_results.append(("view_cart", {"items": [], "subtotal_inr": 0, "delivery_fee_inr": 0, "service_fee_inr": 0, "final_total_inr": 0}))
                 yield make_sse_event("message.delta", {"content": reply})
                 yield _finish_assistant(reply)
                 return
@@ -704,6 +745,7 @@ class GenieOrchestrator:
                     yield _finish_assistant(msg)
                     return
                 updated = act_res.payload
+                turn_tool_results.append(("view_cart", updated))
                 repo.record_tool_event(
                     self.db,
                     conversation_id=conversation.id,
@@ -766,6 +808,7 @@ class GenieOrchestrator:
                 yield _finish_assistant(msg)
                 return
             updated = act_res.payload
+            turn_tool_results.append(("view_cart", updated))
             repo.record_tool_event(
                 self.db,
                 conversation_id=conversation.id,
@@ -992,6 +1035,7 @@ class GenieOrchestrator:
                     "tool.completed",
                     {"tool": tc.name, "status": "success", "result_summary": summary_text},
                 )
+                turn_tool_results.append((tc.name, result.payload))
 
                 # Update structured conversation context for natural follow-up references.
                 updated_ctx = update_context_from_tool_result(

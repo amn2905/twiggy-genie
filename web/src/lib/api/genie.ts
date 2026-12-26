@@ -54,6 +54,24 @@ export const genieApi = {
       },
     ),
 
+  transcribeAudio: (payload: {
+    audio_base64: string;
+    mime_type: string;
+    language?: string | null;
+    consent: boolean;
+  }) =>
+    apiRequest<{
+      text: string;
+      language: string | null;
+      confidence: number | null;
+      provider: string;
+    }>(env.genieAgentUrl, "/api/genie/stt/transcribe", {
+      method: "POST",
+      body: payload,
+      auth: true,
+      timeoutMs: 30_000,
+    }),
+
   /**
    * Streams SSE events from POST /api/genie/chat/stream using Fetch API
    * (supports Authorization: Bearer JWT header, unlike EventSource).

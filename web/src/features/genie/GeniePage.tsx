@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
-import ReactMarkdown from "react-markdown";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
@@ -9,6 +8,7 @@ import {
   LogOut,
   Menu,
   MessageSquare,
+  Mic,
   Package,
   Pencil,
   Plus,
@@ -38,26 +38,52 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { LiveCartPanel } from "@/features/cart/LiveCartPanel";
 import { OrderPreviewCard } from "@/features/checkout/OrderPreviewCard";
+import { FoodResponseCards } from "@/features/genie/FoodResponseCards";
+import { SafeMarkdown } from "@/features/genie/SafeMarkdown";
 import { ToolExecutionTrace } from "@/features/genie/ToolExecutionTrace";
 import { ContextualSuggestionsPanel } from "@/features/genie/ContextualSuggestionsPanel";
 import {
+  GenieSpeakingBar,
   MessageSpeakControls,
   MicButton,
   SpeechSettingsDialog,
+  VoiceModeToggle,
   VoiceRecordingBar,
 } from "@/features/genie/VoiceControls";
 import { authApi } from "@/lib/api/auth";
 import { ApiClientError } from "@/lib/api/client";
+import { env } from "@/lib/env";
 import { genieApi } from "@/lib/api/genie";
 import { profileApi } from "@/lib/api/profile";
 import { cartApi } from "@/lib/api/restaurants";
-import { speechRecognitionLangTag } from "@/lib/voice/normalize";
+import {
+  LANGUAGE_OPTIONS,
+  languageOptionMeta,
+  speechRecognitionLangTag,
+} from "@/lib/voice/normalize";
 import { createSttAdapter } from "@/lib/voice/stt";
-import { DEFAULT_TTS_SETTINGS, speakText, stopSpeech, type TtsSettings } from "@/lib/voice/tts";
+import {
+  DEFAULT_TTS_SETTINGS,
+  SpeechController,
+  type SpeechLang,
+  type SpeechState,
+  type TtsSettings,
+} from "@/lib/voice/tts";
 import type { ParsedSSEEvent } from "@/lib/sse/events";
 import { useAuthStore } from "@/stores/authStore";
-import { useGenieStore, type ChatBubble, type LiveToolStep } from "@/stores/genieStore";
-import type { ConversationSummary, LanguagePreference, PreviewSummaryPayload } from "@/types/api";
+import {
+  useGenieStore,
+  type ChatBubble,
+  type LiveToolStep,
+  type VoiceCaptureState,
+} from "@/stores/genieStore";
+import type {
+  ConversationSummary,
+  LanguagePreference,
+  PreviewSummaryPayload,
+  StructuredDish,
+  StructuredResponseData,
+} from "@/types/api";
 import { cn, dietLabel, formatInr, formatRelativeTime } from "@/lib/utils";
 
 const SUGGESTED_PROMPTS = [
@@ -86,6 +112,7 @@ export function GeniePage() {
     cartStaleNotice,
     mobileCartOpen,
     mobileSidebarOpen,
+    voiceMode,
     setActiveConversationId,
     setConversationState,
     setMessages,
@@ -103,6 +130,7 @@ export function GeniePage() {
     setCartStaleNotice,
     setMobileCartOpen,
     setMobileSidebarOpen,
+    setVoiceMode,
     resetForNewChat,
   } = useGenieStore();
 
@@ -116,21 +144,50 @@ export function GeniePage() {
   const [speechSettingsOpen, setSpeechSettingsOpen] = useState(false);
   const [ttsSettings, setTtsSettings] = useState<TtsSettings>(DEFAULT_TTS_SETTINGS);
   const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
-  const [sttSupported] = useState<boolean>(() => createSttAdapter().isSupported());
+  const [speechState, setSpeechState] = useState<SpeechState>("idle");
+  const [speechError, setSpeechError] = useState<string | null>(null);
+  const [voiceWarning, setVoiceWarning] = useState<string | null>(null);
+  const [preferServerStt, setPreferServerStt] = useState(false);
+  const [serverConsentGranted, setServerConsentGranted] = useState(false);
+  const [captureState, setCaptureState] = useState<VoiceCaptureState>("IDLE");
+  const [busyDishId, setBusyDishId] = useState<string | null>(null);
+
+  const speechCtrlRef = useRef<SpeechController | null>(null);
+  if (speechCtrlRef.current === null) {
+    speechCtrlRef.current = new SpeechController({
+      onStateChange: (nextState, msgId) => {
+        setSpeechState(nextState);
+        setSpeakingMsgId(msgId);
+        if (nextState === "speaking") setSpeechError(null);
+      },
+      onError: (msg) => setSpeechError(msg),
+      onVoiceWarning: (warn) => setVoiceWarning(warn),
+    });
+  }
+
   const sttRef = useRef<ReturnType<typeof createSttAdapter> | null>(null);
-  const [isListening, setIsListening] = useState(false);
   const [interimTranscript, setInterimTranscript] = useState("");
   const [voiceError, setVoiceError] = useState<string | null>(null);
-  const [voiceMeta, setVoiceMeta] = useState<{ mode: "text" | "voice"; confidence: number | null }>({
+  const [voiceMeta, setVoiceMeta] = useState<{
+    mode: "text" | "voice";
+    confidence: number | null;
+    originalTranscript: string | null;
+  }>({
     mode: "text",
     confidence: null,
+    originalTranscript: null,
   });
   const [lowVoiceConfidence, setLowVoiceConfidence] = useState(false);
+  const [unfinalizedTranscript, setUnfinalizedTranscript] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const streamGenRef = useRef(0);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const lastAssistantTextRef = useRef<string>("");
-  const lastLanguageRef = useRef<"en" | "hi" | "hinglish">("en");
+  const lastLanguageRef = useRef<SpeechLang>("en");
+  const ttsSettingsRef = useRef<TtsSettings>(ttsSettings);
+  ttsSettingsRef.current = ttsSettings;
+  const voiceModeRef = useRef(voiceMode);
+  voiceModeRef.current = voiceMode;
 
   const genieHealthQuery = useQuery({
     queryKey: ["genie-health"],
@@ -138,6 +195,14 @@ export function GeniePage() {
     staleTime: 60_000,
     retry: 0,
   });
+
+  const serverSttAvailable = Boolean(genieHealthQuery.data?.stt_configured || env.sttEndpoint);
+  const sttSupported = createSttAdapter({
+    preferServerStt,
+    serverSttAvailable,
+    serverConsentGranted,
+  }).isSupported();
+  const isListening = captureState === "RECORDING";
 
   const conversationsQuery = useQuery({
     queryKey: ["genie-conversations"],
@@ -159,7 +224,7 @@ export function GeniePage() {
     return () => {
       abortRef.current?.abort();
       sttRef.current?.cancel();
-      stopSpeech();
+      speechCtrlRef.current?.stop();
     };
   }, []);
 
@@ -174,48 +239,123 @@ export function GeniePage() {
     try {
       const updated = await profileApi.update({ preferred_language: next });
       useAuthStore.getState().setUser(updated);
-      toast.success(`Language mode: ${next}`);
+      toast.success(`Language mode: ${languageOptionMeta(next).label}`);
     } catch {
       // Keep local selection active even if profile sync temporarily fails.
     }
   }
 
+  function handleVoiceModeChange(next: "text" | "voice") {
+    setVoiceMode(next);
+    if (next === "text") {
+      speechCtrlRef.current?.stop();
+      setVoiceWarning(null);
+      setSpeechError(null);
+    }
+    toast.success(
+      next === "voice"
+        ? "Voice Mode enabled — Genie will speak responses aloud."
+        : "Text Mode enabled — automatic speech is paused.",
+    );
+  }
+
   function startVoiceInput() {
+    // Immediately interrupt active Genie speech before opening the microphone (no echo loop).
+    speechCtrlRef.current?.interrupt();
+    setSpeechError(null);
     setVoiceError(null);
     setLowVoiceConfidence(false);
+    setUnfinalizedTranscript(false);
     setInterimTranscript("");
-    const adapter = createSttAdapter();
+
+    const adapter = createSttAdapter({
+      preferServerStt,
+      serverSttAvailable,
+      serverConsentGranted,
+    });
     sttRef.current = adapter;
-    setIsListening(true);
+    setCaptureState("RECORDING");
+
     adapter.start(speechRecognitionLangTag(languagePref), {
-      onInterim: (text) => setInterimTranscript(text),
+      onStart: () => {
+        setCaptureState("RECORDING");
+      },
+      onInterim: (text) => {
+        setInterimTranscript(text);
+      },
       onFinal: (result) => {
         setDraft(result.text);
-        setVoiceMeta({ mode: "voice", confidence: result.confidence });
+        setVoiceMeta({
+          mode: "voice",
+          confidence: result.confidence,
+          originalTranscript: result.rawText || result.text,
+        });
         setLowVoiceConfidence(result.isLowConfidence || result.hasUncertainTerms);
+        setUnfinalizedTranscript(!result.isFinalized);
+        setCaptureState("TRANSCRIPT_READY");
       },
       onError: (_code, msg) => {
         setVoiceError(msg);
-        setIsListening(false);
+        setCaptureState("ERROR");
       },
       onEnd: () => {
-        setIsListening(false);
         setInterimTranscript("");
+        setCaptureState((prev) =>
+          prev === "RECORDING" || prev === "PROCESSING" ? "IDLE" : prev,
+        );
       },
     });
   }
 
   function stopVoiceInput() {
+    setCaptureState("PROCESSING");
     sttRef.current?.stop();
-    setIsListening(false);
   }
 
   function cancelVoiceInput() {
     sttRef.current?.cancel();
-    setIsListening(false);
+    setCaptureState("IDLE");
     setInterimTranscript("");
     setVoiceError(null);
     setLowVoiceConfidence(false);
+    setUnfinalizedTranscript(false);
+    setVoiceMeta({ mode: "text", confidence: null, originalTranscript: null });
+  }
+
+  async function handleCardAddToCart(dish: StructuredDish) {
+    if (!dish.id || dish.is_available === false) return;
+    setBusyDishId(dish.id);
+    try {
+      const updated = await cartApi.addItem(dish.id, 1);
+      qc.setQueryData(["cart"], updated);
+      if (activePreview) setCartStaleNotice(true);
+      toast.success(`Added ${dish.name} to your cart`);
+    } catch (err) {
+      toast.error(err instanceof ApiClientError ? err.message : "Could not add dish to cart.");
+    } finally {
+      setBusyDishId(null);
+    }
+  }
+
+  async function handleCardUpdateQty(itemId: string, quantity: number) {
+    try {
+      const updated = await cartApi.updateItem(itemId, quantity);
+      qc.setQueryData(["cart"], updated);
+      if (activePreview) setCartStaleNotice(true);
+    } catch (err) {
+      toast.error(err instanceof ApiClientError ? err.message : "Could not update quantity.");
+    }
+  }
+
+  async function handleCardRemoveItem(itemId: string) {
+    try {
+      const updated = await cartApi.removeItem(itemId);
+      qc.setQueryData(["cart"], updated);
+      if (activePreview) setCartStaleNotice(true);
+      toast.success("Item removed from cart");
+    } catch (err) {
+      toast.error(err instanceof ApiClientError ? err.message : "Could not remove item.");
+    }
   }
 
   const renameMutation = useMutation({
@@ -265,6 +405,11 @@ export function GeniePage() {
         role: m.role,
         content: m.content,
         createdAt: m.created_at,
+        inputMode: m.message_metadata?.input_mode === "voice" ? "voice" : "text",
+        originalTranscript:
+          typeof m.message_metadata?.original_transcript === "string"
+            ? m.message_metadata.original_transcript
+            : null,
         metadata: m.message_metadata,
       }));
       setMessages(mappedMsgs);
@@ -352,8 +497,13 @@ export function GeniePage() {
     setDraft("");
     const sendMode = voiceMeta.mode;
     const sendConf = voiceMeta.confidence;
-    setVoiceMeta({ mode: "text", confidence: null });
+    const origTranscript = voiceMeta.originalTranscript;
+    setVoiceMeta({ mode: "text", confidence: null, originalTranscript: null });
+    setCaptureState(sendMode === "voice" ? "SUBMITTED" : "IDLE");
     setLowVoiceConfidence(false);
+    setUnfinalizedTranscript(false);
+    setVoiceError(null);
+    speechCtrlRef.current?.stop();
     lastAssistantTextRef.current = "";
     const currentGen = ++streamGenRef.current;
     const controller = new AbortController();
@@ -367,6 +517,8 @@ export function GeniePage() {
       role: "user",
       content: text,
       createdAt: new Date().toISOString(),
+      inputMode: sendMode,
+      originalTranscript: sendMode === "voice" ? origTranscript : null,
     });
     setIsStreaming(true);
     setAgentStatusMessage("Understanding your cravings...");
@@ -523,24 +675,54 @@ export function GeniePage() {
         }
         case "message.completed": {
           if (typeof d.state === "string") setConversationState(d.state);
+          const msgId = typeof d.message_id === "string" ? d.message_id : assistantStreamId;
+          const respLang =
+            typeof d.response_language === "string" && ["en", "hi", "hinglish"].includes(d.response_language)
+              ? (d.response_language as SpeechLang)
+              : typeof d.language === "string" && ["en", "hi", "hinglish"].includes(d.language)
+                ? (d.language as SpeechLang)
+                : lastLanguageRef.current;
+          lastLanguageRef.current = respLang;
+
+          const speechText =
+            typeof d.speech_text === "string" && d.speech_text.trim()
+              ? d.speech_text.trim()
+              : lastAssistantTextRef.current.trim();
+
+          const metaPayload: Record<string, unknown> = {
+            response_type: typeof d.response_type === "string" ? d.response_type : "text",
+            speech_text: speechText,
+            response_language: respLang,
+            structured_data:
+              d.structured_data && typeof d.structured_data === "object"
+                ? d.structured_data
+                : {},
+            suggested_actions: Array.isArray(d.suggested_actions) ? d.suggested_actions : [],
+          };
+
           finalizeAssistantMessage(assistantStreamId, {
-            id: typeof d.message_id === "string" ? d.message_id : assistantStreamId,
+            id: msgId,
+            metadata: metaPayload,
           });
           if (d.state === "IDLE") {
             setActivePreview(null);
             setActiveApproval(null);
           }
-          if (typeof d.language === "string" && ["en", "hi", "hinglish"].includes(d.language)) {
-            lastLanguageRef.current = d.language as "en" | "hi" | "hinglish";
+          // Two-way voice conversation: speak automatically in Voice Mode OR for voice-originated requests.
+          const shouldAutoSpeak =
+            (voiceModeRef.current === "voice" || sendMode === "voice") &&
+            ttsSettingsRef.current.autoSpeak &&
+            !ttsSettingsRef.current.muted &&
+            Boolean(speechText);
+          if (shouldAutoSpeak) {
+            speechCtrlRef.current?.speakMessage(
+              msgId,
+              speechText,
+              ttsSettingsRef.current,
+              respLang,
+            );
           }
-          if (ttsSettings.autoSpeak && !ttsSettings.muted && lastAssistantTextRef.current.trim()) {
-            const msgId = typeof d.message_id === "string" ? d.message_id : assistantStreamId;
-            setSpeakingMsgId(msgId);
-            speakText(lastAssistantTextRef.current, ttsSettings, {
-              language: lastLanguageRef.current,
-              onEnd: () => setSpeakingMsgId(null),
-            });
-          }
+          setCaptureState("IDLE");
           setAgentStatusMessage(null);
           qc.invalidateQueries({ queryKey: ["genie-conversations"] });
           break;
@@ -557,6 +739,7 @@ export function GeniePage() {
           language_preference: languagePref,
           input_mode: sendMode,
           stt_confidence: sendMode === "voice" ? sendConf : null,
+          original_transcript: sendMode === "voice" ? origTranscript : null,
         },
         { signal: controller.signal, onEvent: handleEvent },
       );
@@ -811,16 +994,18 @@ export function GeniePage() {
             </div>
           </div>
           <div className="flex items-center gap-2">
+            <VoiceModeToggle mode={voiceMode} onChange={handleVoiceModeChange} />
             <select
               aria-label="Conversation language"
               value={languagePref}
               onChange={(e) => handleLanguageChange(e.target.value as LanguagePreference)}
               className="h-8 rounded-lg border border-line bg-surface px-2 text-xs text-ink"
             >
-              <option value="auto">Auto</option>
-              <option value="en">English</option>
-              <option value="hi">हिंदी</option>
-              <option value="hinglish">Hinglish</option>
+              {LANGUAGE_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.shortLabel}
+                </option>
+              ))}
             </select>
             <Button
               variant="secondary"
@@ -885,8 +1070,14 @@ export function GeniePage() {
                 if (msg.role === "user") {
                   return (
                     <div key={msg.id} className="flex justify-end">
-                      <div className="max-w-[85%] rounded-2xl rounded-tr-md bg-brand-500 px-4 py-2.5 text-sm text-white shadow-sm">
-                        {msg.content}
+                      <div className="max-w-[85%] rounded-2xl rounded-tr-md bg-brand-500 px-4 py-2.5 text-sm text-white shadow-sm space-y-1">
+                        {msg.inputMode === "voice" ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-medium">
+                            <Mic className="h-2.5 w-2.5" />
+                            Voice
+                          </span>
+                        ) : null}
+                        <p className="break-words">{msg.content}</p>
                       </div>
                     </div>
                   );
@@ -908,34 +1099,69 @@ export function GeniePage() {
                     </div>
                   );
                 }
+                const meta = msg.metadata || {};
+                const respType =
+                  typeof meta.response_type === "string" ? meta.response_type : undefined;
+                const structuredData =
+                  meta.structured_data && typeof meta.structured_data === "object"
+                    ? (meta.structured_data as StructuredResponseData)
+                    : null;
+                const msgLang =
+                  typeof meta.response_language === "string" &&
+                  ["en", "hi", "hinglish"].includes(meta.response_language)
+                    ? (meta.response_language as SpeechLang)
+                    : lastLanguageRef.current;
+                const msgSpeechText =
+                  typeof meta.speech_text === "string" && meta.speech_text.trim()
+                    ? meta.speech_text.trim()
+                    : msg.content;
                 return (
                   <div key={msg.id} className="flex items-start gap-2.5">
                     <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-brand-100 text-brand-600">
                       <Sparkles className="h-4 w-4" />
                     </div>
-                    <div className="min-w-0 max-w-[88%] rounded-2xl rounded-tl-md border border-line bg-surface px-4 py-3 text-sm text-ink shadow-soft prose prose-sm max-w-none prose-p:my-1 prose-ul:my-1 prose-strong:text-ink">
-                      {/* Safe Markdown: raw HTML plugins are intentionally omitted */}
-                      <ReactMarkdown>{msg.content}</ReactMarkdown>
-                      {msg.streaming ? (
-                        <span className="ml-1 inline-block h-3 w-1.5 animate-pulse rounded-sm bg-brand-500 align-middle" />
-                      ) : (
-                        <MessageSpeakControls
-                          isActive={speakingMsgId === msg.id}
-                          muted={ttsSettings.muted}
-                          onSpeak={() => {
-                            setSpeakingMsgId(msg.id);
-                            speakText(msg.content, ttsSettings, {
-                              language: lastLanguageRef.current,
-                              onEnd: () => setSpeakingMsgId(null),
-                            });
-                          }}
-                          onToggleMute={() => {
-                            if (!ttsSettings.muted) stopSpeech();
-                            setTtsSettings((s) => ({ ...s, muted: !s.muted }));
-                          }}
-                          onOpenSettings={() => setSpeechSettingsOpen(true)}
+                    <div className="min-w-0 flex-1 max-w-[92%] space-y-2">
+                      <div className="rounded-2xl rounded-tl-md border border-line bg-surface px-4 py-3 text-sm text-ink shadow-soft">
+                        <SafeMarkdown content={msg.content} streaming={Boolean(msg.streaming)} />
+                        {msg.streaming ? (
+                          <span className="ml-1 inline-block h-3 w-1.5 animate-pulse rounded-sm bg-brand-500 align-middle" />
+                        ) : (
+                          <MessageSpeakControls
+                            isActive={speakingMsgId === msg.id}
+                            speechState={speechState}
+                            muted={ttsSettings.muted}
+                            onSpeak={() =>
+                              speechCtrlRef.current?.speakMessage(
+                                msg.id,
+                                msgSpeechText,
+                                ttsSettings,
+                                msgLang,
+                              )
+                            }
+                            onPause={() => speechCtrlRef.current?.pause()}
+                            onResume={() => speechCtrlRef.current?.resume()}
+                            onStop={() => speechCtrlRef.current?.stop()}
+                            onToggleMute={() => {
+                              if (!ttsSettings.muted) speechCtrlRef.current?.stop();
+                              setTtsSettings((s) => ({ ...s, muted: !s.muted }));
+                            }}
+                            onOpenSettings={() => setSpeechSettingsOpen(true)}
+                          />
+                        )}
+                      </div>
+                      {!msg.streaming && structuredData ? (
+                        <FoodResponseCards
+                          responseType={respType}
+                          data={structuredData}
+                          busyDishId={busyDishId}
+                          disabled={isStreaming}
+                          onAddToCart={handleCardAddToCart}
+                          onUpdateCartQty={handleCardUpdateQty}
+                          onRemoveCartItem={handleCardRemoveItem}
+                          onPreviewOrder={() => sendMessage("preview my order")}
+                          onSendMessage={(text) => sendMessage(text)}
                         />
-                      )}
+                      ) : null}
                     </div>
                   </div>
                 );
@@ -967,11 +1193,30 @@ export function GeniePage() {
         {/* Chat Input */}
         <div className="shrink-0 border-t border-line bg-surface px-4 py-3">
           <div className="mx-auto max-w-3xl">
-            {(isListening || voiceError || lowVoiceConfidence) ? (
+            <GenieSpeakingBar
+              speechState={speechState}
+              voiceWarning={voiceWarning}
+              speechError={speechError}
+              onPause={() => speechCtrlRef.current?.pause()}
+              onResume={() => speechCtrlRef.current?.resume()}
+              onStop={() => speechCtrlRef.current?.stop()}
+              onReplay={() => speechCtrlRef.current?.replayLast(ttsSettings)}
+              onInterruptSpeak={startVoiceInput}
+            />
+            {captureState === "RECORDING" ||
+            captureState === "PROCESSING" ||
+            captureState === "TRANSCRIPT_READY" ||
+            Boolean(voiceError) ||
+            lowVoiceConfidence ? (
               <VoiceRecordingBar
+                captureState={captureState}
+                languageLabel={languageOptionMeta(languagePref).shortLabel}
                 interimText={interimTranscript}
                 error={voiceError}
                 lowConfidence={lowVoiceConfidence}
+                unfinalized={unfinalizedTranscript}
+                originalTranscript={voiceMeta.originalTranscript}
+                editedText={draft}
                 onStop={stopVoiceInput}
                 onCancel={cancelVoiceInput}
                 onRetry={startVoiceInput}
@@ -1136,6 +1381,14 @@ export function GeniePage() {
         onOpenChange={setSpeechSettingsOpen}
         settings={ttsSettings}
         onChange={setTtsSettings}
+        serverSttAvailable={serverSttAvailable}
+        preferServerStt={preferServerStt}
+        serverConsentGranted={serverConsentGranted}
+        onTogglePreferServerStt={setPreferServerStt}
+        onToggleServerConsent={(val) => {
+          setServerConsentGranted(val);
+          if (!val) setPreferServerStt(false);
+        }}
       />
     </div>
   );

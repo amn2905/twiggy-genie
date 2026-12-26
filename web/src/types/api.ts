@@ -257,6 +257,108 @@ export interface GenieHealthResponse {
   llm_provider: string;
   llm_model: string;
   llm_configured: boolean;
+  stt_configured?: boolean;
+}
+
+export type ResponseType =
+  | "text"
+  | "restaurant_list"
+  | "menu"
+  | "dish_detail"
+  | "cart_summary"
+  | "order_preview"
+  | "order_placed"
+  | "order_tracking"
+  | "order_cancelled"
+  | "clarification"
+  | "error";
+
+export interface StructuredRestaurant {
+  id: string;
+  name: string;
+  cuisine: string;
+  city?: string | null;
+  rating?: number | null;
+  is_open?: boolean | null;
+  price_band?: number | null;
+  estimated_eta_minutes?: number | null;
+  description?: string | null;
+}
+
+export interface StructuredDish {
+  id: string;
+  restaurant_id?: string | null;
+  restaurant_name?: string | null;
+  name: string;
+  price_inr?: number | null;
+  veg_type?: "veg" | "egg" | "nonveg" | null;
+  jain_friendly?: boolean | null;
+  spice_level?: number | null;
+  allergens?: string[] | null;
+  prep_minutes?: number | null;
+  rating?: number | null;
+  is_available?: boolean | null;
+  ingredients?: string[] | null;
+}
+
+export interface StructuredCartItem {
+  cart_item_id: string;
+  dish_id: string;
+  dish_name: string;
+  quantity: number;
+  unit_price_inr: number;
+  line_total_inr: number;
+  veg_type?: "veg" | "egg" | "nonveg" | null;
+  jain_friendly?: boolean | null;
+  allergens?: string[] | null;
+  is_available?: boolean | null;
+}
+
+export interface StructuredCart {
+  restaurant_id?: string | null;
+  restaurant_name?: string | null;
+  items: StructuredCartItem[];
+  subtotal_inr: number;
+  delivery_fee_inr: number;
+  service_fee_inr: number;
+  final_total_inr: number;
+  estimated_eta_minutes?: number | null;
+  saved_default_budget_inr?: number | null;
+  requires_budget_override?: boolean;
+  requires_high_value_confirm?: boolean;
+}
+
+export interface StructuredOrder {
+  order_id?: string | null;
+  order_number?: string | null;
+  restaurant_name?: string | null;
+  status?: string | null;
+  total_inr?: number | null;
+  eta_minutes?: number | null;
+  delivery_address?: string | null;
+}
+
+export interface SuggestedAction {
+  label: string;
+  action_type:
+    | "add_to_cart"
+    | "navigate_restaurant"
+    | "navigate_order"
+    | "preview_order"
+    | "send_message";
+  payload: Record<string, unknown>;
+}
+
+export interface StructuredResponseData {
+  restaurants?: StructuredRestaurant[];
+  restaurant?: StructuredRestaurant | null;
+  dishes?: StructuredDish[];
+  dish?: StructuredDish | null;
+  similar_dishes?: StructuredDish[];
+  cart?: StructuredCart | null;
+  order?: StructuredOrder | null;
+  total_matches?: number;
+  total_dishes?: number;
 }
 
 export interface ConversationSummary {
@@ -340,6 +442,7 @@ export interface ChatStreamRequest {
   language_preference?: LanguagePreference | null;
   input_mode?: "text" | "voice";
   stt_confidence?: number | null;
+  original_transcript?: string | null;
 }
 
 export type GroupStatus =

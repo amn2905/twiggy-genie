@@ -22,6 +22,7 @@ def health(settings: Settings = Depends(get_settings)) -> dict:
         "llm_provider": settings.llm_provider,
         "llm_model": settings.llm_model,
         "llm_configured": settings.llm_configured,
+        "stt_configured": settings.stt_configured,
     }
 
 
@@ -63,4 +64,5 @@ async def ready(
         "mcp_server_ok": mcp_ok,
         "encryption_configured": crypto_ok,
         "llm_configured": settings.llm_configured,
+        "stt_configured": settings.stt_configured,
     }

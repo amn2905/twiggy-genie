@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { ToolExecutionTrace } from "./ToolExecutionTrace";
 
 describe("ToolExecutionTrace", () => {
-  it("renders tool statuses and toggles expand/collapse", async () => {
+  it("is collapsed by default with friendly labels and reveals details on expand", async () => {
     const user = userEvent.setup();
     render(
       <ToolExecutionTrace
@@ -27,12 +27,21 @@ describe("ToolExecutionTrace", () => {
       />,
     );
 
+    // Collapsed by default: technical tool names are hidden from casual customers.
+    const toggle = screen.getByRole("button", { name: /Details/i });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText("search_restaurants")).not.toBeInTheDocument();
+
+    // Expanding reveals technical tool names, summaries, and blocked reason.
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByText("search_restaurants")).toBeInTheDocument();
     expect(screen.getByText("Found 5 matching restaurants.")).toBeInTheDocument();
     expect(screen.getByText("place_order")).toBeInTheDocument();
     expect(screen.getByText("Blocked by confirmation gate.")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: /Tool execution trace/i }));
+    // Clicking again collapses cleanly.
+    await user.click(toggle);
     expect(screen.queryByText("search_restaurants")).not.toBeInTheDocument();
   });
 });

@@ -17,8 +17,26 @@ export interface ChatBubble {
   createdAt: string;
   streaming?: boolean;
   kind?: "normal" | "clarification" | "error" | "order_placed" | "order_cancelled";
+  inputMode?: "text" | "voice";
+  originalTranscript?: string | null;
   metadata?: Record<string, unknown>;
 }
+
+export type VoiceInteractionMode = "text" | "voice";
+export type VoiceCaptureState =
+  | "IDLE"
+  | "RECORDING"
+  | "PROCESSING"
+  | "TRANSCRIPT_READY"
+  | "SUBMITTED"
+  | "ERROR";
+export type SpeechPlaybackState =
+  | "idle"
+  | "speaking"
+  | "paused"
+  | "interrupted"
+  | "error"
+  | "unsupported";
 
 export interface ActiveApprovalPrompt {
   type: "budget_override" | "high_value" | "final_confirmation";
@@ -41,6 +59,7 @@ interface GenieUIState {
   cartStaleNotice: boolean;
   mobileCartOpen: boolean;
   mobileSidebarOpen: boolean;
+  voiceMode: VoiceInteractionMode;
   setActiveConversationId: (id: string | null) => void;
   setConversationState: (st: string) => void;
   setMessages: (msgs: ChatBubble[]) => void;
@@ -58,7 +77,17 @@ interface GenieUIState {
   setCartStaleNotice: (val: boolean) => void;
   setMobileCartOpen: (open: boolean) => void;
   setMobileSidebarOpen: (open: boolean) => void;
+  setVoiceMode: (mode: VoiceInteractionMode) => void;
   resetForNewChat: () => void;
+}
+
+function loadInitialVoiceMode(): VoiceInteractionMode {
+  if (typeof window === "undefined") return "text";
+  try {
+    return window.sessionStorage.getItem("twiggy_voice_mode") === "voice" ? "voice" : "text";
+  } catch {
+    return "text";
+  }
 }
 
 export const useGenieStore = create<GenieUIState>((set) => ({
@@ -73,6 +102,7 @@ export const useGenieStore = create<GenieUIState>((set) => ({
   cartStaleNotice: false,
   mobileCartOpen: false,
   mobileSidebarOpen: false,
+  voiceMode: loadInitialVoiceMode(),
   setActiveConversationId: (id) => set({ activeConversationId: id }),
   setConversationState: (st) => set({ conversationState: st }),
   setMessages: (msgs) => set({ messages: msgs }),
@@ -170,6 +200,14 @@ export const useGenieStore = create<GenieUIState>((set) => ({
   setCartStaleNotice: (val) => set({ cartStaleNotice: val }),
   setMobileCartOpen: (open) => set({ mobileCartOpen: open }),
   setMobileSidebarOpen: (open) => set({ mobileSidebarOpen: open }),
+  setVoiceMode: (mode) => {
+    try {
+      window.sessionStorage.setItem("twiggy_voice_mode", mode);
+    } catch {
+      // Ignore storage access restrictions.
+    }
+    set({ voiceMode: mode });
+  },
   resetForNewChat: () =>
     set({
       activeConversationId: null,

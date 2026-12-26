@@ -1,29 +1,31 @@
-# Twiggy Genie — Voice STT/TTS & Hinglish QA Report
+# Twiggy Genie — Two-Way Voice, STT/TTS & Hinglish QA Report
 
 - **Automated Probe Data:** [qa/results/voice_results.json](results/voice_results.json)
 - **Physical Hardware Gate Status:** **`PENDING MANUAL HARDWARE EXECUTION`** *(do NOT mark passed using headless Chromium results)*
 
 ## 1. Verified Automated Checks (Non-Hardware)
 
-- `web/src/lib/voice/voice.test.ts` (**5/5 PASS** on `vitest v4.1.12`): filler cleanup, `"rupees 300"` → `"₹300"`, strict preservation of negation/quantities/allergens, `<0.70` confidence flagging.
-- `genie-agent/tests/test_nlu_voice_multilingual.py` (**3/3 PASS**): English/Hindi/Hinglish detection, switching, semantic confirmation gate fail-closed on `stt_confidence < 0.70`, **missing `stt_confidence=None` (`QA-007`)**, hedged/edit replies, wrong-scope approvals, and LLM failures.
-- **Headless Chromium Capability Probe (Windows host):** `SpeechRecognition: true`, `speechSynthesis: true`, `8` voices (`Microsoft Heera - English (India)`, `Microsoft Ravi - English (India)`), **`0` `hi-IN` Devanagari Hindi voices installed**.
-- **Live Groq Hinglish Probe (`openai/gpt-oss-120b`):** `"Yaar kuch teekha veg khana hai, 300 se kam aur peanuts nahi"` → `search_restaurants` + `get_menu`, `errors: []`, `language: "hinglish"`, `4,296.27 ms`, `15,486` in / `2,260` out tokens; returned 3 veg peanut-free dishes under ₹300 (opened with `"Sure!"`).
+- `web/src/lib/voice/voice.test.ts` (**9/9 PASS** on `vitest v4.1.12`): filler cleanup, `"rupees 300"` → `"₹300"`, strict preservation of negation/quantities/allergens, index-keyed deduplication (zero duplicate concatenation / interim never overwrites final), `WebSpeechAdapter` lifecycle (`onstart`/`onresult`/`onerror`/`onend`, unfinalized stop fallback, `not-allowed`, cancel, no infinite restart), `SpeechController` ordered sentence queue + deduplication + pause/resume/interrupt/replay + autoplay error surfacing, missing Hindi voice warning, and ID/JSON/table TTS sanitization.
+- `web/src/features/genie/GenieChatUI.test.tsx` (**3/3 PASS**): GFM table rendering (`remark-gfm`), XSS/HTML/script blocking, streaming incomplete-table stabilizer, `DishDetailCard` conservative allergen wording (`"No allergens listed by the restaurant."` / `"Allergen information unavailable."` — never `"allergen-free"`), disabled unavailable dish Add button, `VoiceModeToggle`, `VoiceRecordingBar` (`Heard originally:` edit comparison), and `GenieSpeakingBar` interruption controls.
+- `web/src/features/genie/ToolExecutionTrace.test.tsx` (**1/1 PASS**): collapsed by default with friendly labels; expands cleanly to show technical details.
+- `genie-agent/tests/test_response_builder_and_stt.py` (**3/3 PASS**): structured dish/menu/preview/text responses, zero internal IDs or table pipes in `speech_text`, conservative allergen wording, preview never claims order placed, optional server STT proxy enforces auth + `consent: true` + `503` when unconfigured + MIME validation (`415`) + zero key leakage.
+- `genie-agent/tests/test_nlu_voice_multilingual.py` (**3/3 PASS**): English/Hindi/Hinglish detection, switching, semantic confirmation gate fail-closed on `stt_confidence < 0.70` and `stt_confidence=None`.
 
-## 2. Manual Physical Hardware Acceptance Matrix
+## 2. Manual Two-Way Voice Acceptance Flows
 
-Execute on real devices with physical microphones and speakers; replace `PENDING` with actual outcome, browser version, OS version, and notes.
+Execute on real devices with physical microphones and speakers over `http://localhost:5173` (or HTTPS staging) and replace `PENDING` with actual browser/OS version and result.
 
-| Device / Browser | Scenario | Expected Behavior | Status |
+| Flow / Scenario | Steps | Expected Behavior | Status |
 | --- | --- | --- | --- |
-| Desktop Chrome (`__`) | Mic permission grant & deny | Indicator shows listening on grant; clear message on deny; zero crash | PENDING MANUAL HARDWARE |
-| Desktop Chrome (`__`) | English (`en-IN`) ordering + edit before send | Transcript populates input; user edits text before submitting | PENDING MANUAL HARDWARE |
-| Desktop Chrome (`__`) | Hindi (`hi-IN`), Roman Hindi, Hinglish, mixed | Semantic constraints (veg/peanuts/budget) survive accurately | PENDING MANUAL HARDWARE |
-| Desktop Chrome (`__`) | Background noise & incorrect recognition | Low/missing confidence forces clarification; never authorizes order | PENDING MANUAL HARDWARE |
-| Desktop Chrome (`__`) | TTS play, pause, resume, stop, mute, auto-read | Controls work smoothly; auto-read stays off until opted in | PENDING MANUAL HARDWARE |
-| Desktop Edge (`__`) | Push-to-talk STT + TTS + `en-IN`/`hi-IN` voices | Matches Chrome; unavailable Hindi voice falls back gracefully | PENDING MANUAL HARDWARE |
-| Android Chrome (`__`) | Mobile mic capture, stop, `30s` timeout, cancel | Single utterance only; no background recording after exit | PENDING MANUAL HARDWARE |
-| Android Chrome (`__`) | Mixed Hinglish speech + spoken confirmation gate | Ambiguous/noisy speech never triggers `place_order` | PENDING MANUAL HARDWARE |
-| iOS Safari (`__`) | SpeechRecognition / fallback & TTS voice picker | Graceful text fallback if unsupported; no unhandled error | PENDING MANUAL HARDWARE |
-| Unsupported browser (e.g., Firefox) | Mic button state & optional `VITE_STT_ENDPOINT` | Honest unsupported notice; text input unaffected | PENDING MANUAL HARDWARE |
-| Any device | Mic disconnect mid-capture | Error banner + clean reset to idle state | PENDING MANUAL HARDWARE |
+| Flow 1 — English two-way | Switch to **Voice**, tap Mic, say *"Show me vegetarian restaurants."* → review transcript → Send | Transcript editable; restaurant cards render; Genie automatically speaks concise summary (no IDs/pipes) | PENDING MANUAL HARDWARE |
+| Flow 2 — Hinglish menu | Select **Hinglish**, say *"Mujhe Chaat Hub ka menu dikhao."* → review/edit → Send | Editable Hinglish transcript (shows `"Heard originally:"` if edited); menu cards appear; speaks using best available voice with honest warning if Hindi voice absent | PENDING MANUAL HARDWARE |
+| Flow 3 — Dish selection | Say *"Ek masala dosa add kar do."* → Send | Authorized MCP cart update executes; cart summary card displays; Genie speaks confirmed cart update without placing order | PENDING MANUAL HARDWARE |
+| Flow 4 — Interrupt Genie | While Genie is speaking, tap **Speak** or **Mic** | Current speech stops immediately, pending queue clears, microphone starts cleanly without feedback loop | PENDING MANUAL HARDWARE |
+| Flow 5 — Text Mode silent | Switch to **Text**, type a message, Send | Structured cards + response appear; **no** automatic speech plays unless user clicks **Listen** | PENDING MANUAL HARDWARE |
+| Permission & errors | Deny mic permission / disconnect mid-speech / test Firefox | Clear alert banner, no crash, text chat remains usable | PENDING MANUAL HARDWARE |
+| Optional server STT | Configure `GENIE_STT_API_KEY` server-side, enable consent checkbox in Voice Settings | Single utterance transcribes server-side over HTTPS; zero audio stored; disabling consent blocks upload | PENDING MANUAL HARDWARE |
+| Safety gate check | At order preview, say vague/noisy *"uh yes maybe"* | Backend fails closed to `AMBIGUOUS`; order is **never** placed from speech confidence alone | PENDING MANUAL HARDWARE |
+
+## 3. Earlier Browser Capability Probe (Automated Reference)
+
+- Windows headless Chromium: `SpeechRecognition: true`, `speechSynthesis: true`, `8` voices (`Microsoft Heera - English (India)`, `Microsoft Ravi - English (India)`), **`0` `hi-IN` Devanagari Hindi voices installed**.
