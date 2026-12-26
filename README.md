@@ -140,7 +140,7 @@ sequenceDiagram
 | --- | --- |
 | **Frontend** | React `18.3`, Vite `6.2`, TypeScript `5.7`, Tailwind CSS `3.4`, Radix UI / shadcn-style components, Lucide React, React Router `7`, TanStack Query `5`, Zustand `5`, Framer Motion, React Hook Form, Zod, Sonner, `react-markdown` |
 | **Backend** | Python `3.12` (Docker `python:3.12-slim`), FastAPI, Starlette, Uvicorn, Pydantic v2, `pydantic-settings`, `httpx` |
-| **AI & LLM** | Provider-independent OpenAI-compatible HTTP adapter (tested against Groq Cloud `openai/gpt-oss-120b`; supports OpenAI, OpenRouter, and compatible APIs), Fetch SSE streaming, semantic zero-tool confirmation gate |
+| **AI & LLM** | Provider-independent OpenAI-compatible HTTP adapter (verified live against **Google Gemini** `gemini-3.5-flash-lite` with `extra_content`/`thought_signature` preservation and **Groq Cloud** `openai/gpt-oss-120b`; supports OpenAI, OpenRouter, and compatible APIs), Fetch SSE streaming, semantic zero-tool confirmation gate |
 | **MCP** | Official MCP Python SDK (`mcp>=1.9.0,<2.0.0`, `1.30.0` installed in containers), `FastMCP` Streamable HTTP transport (`stateless_http=True`), endpoint `/mcp` |
 | **Database** | PostgreSQL `18.6` (Docker locally, Neon-compatible in production), SQLAlchemy `2.0`, Alembic, `psycopg[binary]` v3 |
 | **Auth & Security** | Argon2id (`argon2-cffi`), PyJWT (`HS256`/`HS384`/`HS512`) with DB-backed `jti` revocation, SHA-256-hashed opaque Bearer tokens (`tg_mcp_*`), invite/guest tokens (`tg_inv_*`, `tg_grp_*`), and confirmation IDs (`tg_conf_*`), Fernet (`cryptography`) at-rest encryption, DNS rebinding protection |
@@ -358,9 +358,9 @@ Templates live in [.env.example](.env.example). Use placeholder values only in d
 | `MCP_SERVER_URL` | Opt | `http://localhost:8001/mcp` | Streamable HTTP MCP endpoint (`http://mcp-server:8001/mcp` in Compose) |
 | `GENIE_MCP_TOKEN_TTL_MINUTES` | Opt | `10` | Lifetime of ephemeral per-turn MCP tokens |
 | `GENIE_LLM_PROVIDER` (`LLM_PROVIDER`) | Opt | `openai_compatible` | LLM adapter name (blank values fall back cleanly to `LLM_*`) |
-| `GENIE_LLM_BASE_URL` (`LLM_BASE_URL`) | Opt | `https://api.openai.com/v1` | OpenAI-compatible base URL (e.g., `https://api.groq.com/openai/v1`) |
+| `GENIE_LLM_BASE_URL` (`LLM_BASE_URL`) | Opt | `https://api.openai.com/v1` | OpenAI-compatible base URL (Gemini: `https://generativelanguage.googleapis.com/v1beta/openai/`, Groq: `https://api.groq.com/openai/v1`) |
 | `GENIE_LLM_API_KEY` (`LLM_API_KEY`) | Opt* | empty | Provider API key (*required for live LLM chat; placeholder values treated as unconfigured) |
-| `GENIE_LLM_MODEL` (`LLM_MODEL`) | Opt | `gpt-4o-mini` | Model ID (e.g., `openai/gpt-oss-120b` on Groq) |
+| `GENIE_LLM_MODEL` (`LLM_MODEL`) | Opt | `gpt-4o-mini` | Model ID (e.g., `gemini-3.5-flash-lite` on Gemini, `openai/gpt-oss-120b` on Groq) |
 | `GENIE_LLM_TEMPERATURE` / `GENIE_LLM_MAX_TOKENS` | Opt | `0.2` / `1500` | Generation sampling and output-token cap |
 | `GENIE_LLM_TIMEOUT` (`LLM_TIMEOUT_SECONDS`) | Opt | `60` | LLM request timeout in seconds |
 | `GENIE_LLM_INPUT_COST_PER_1M` / `GENIE_LLM_OUTPUT_COST_PER_1M` | Opt | unset | Optional verified pricing used by `genie-agent` cost helpers |

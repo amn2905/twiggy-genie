@@ -204,7 +204,13 @@ class Settings(BaseSettings):
     def llm_configured(self) -> bool:
         key = self.llm_api_key.strip()
         low = key.lower()
-        return bool(key) and "replace_with" not in low and "placeholder" not in low
+        return (
+            bool(key)
+            and bool(self.llm_model.strip())
+            and bool(self.llm_base_url.strip())
+            and "replace_with" not in low
+            and "placeholder" not in low
+        )
 
     @property
     def stt_configured(self) -> bool:

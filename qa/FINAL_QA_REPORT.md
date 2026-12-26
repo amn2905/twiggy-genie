@@ -25,13 +25,14 @@ Container security investigation and remediation are **complete and verified**:
 | `web` unit & build | `node:20-alpine` / host | Vitest `v4.1.12` + `tsc --noEmit` + Vite build | **`23/23` PASS** (`7` files) |
 | Playwright E2E | Alpine QA stack (`127.0.0.1:5175`) | `qa_comprehensive.spec.ts` | **`20/20` PASS** (`32.8s`, `35/35` viewports, `11/11` a11y clean) |
 | Adversarial & safety | Alpine QA stack | `evaluations.run_adversarial` | **`19/19` PASS** (`0` violations) |
+| Official 40-intent eval | Alpine QA stack (`gemini-3.5-flash-lite`) | `eval-20261226T063726Z-6eceac` ([EVALUATION_REPORT.md](EVALUATION_REPORT.md)) | **`39 PASS / 1 FAIL / 0 PARTIAL / 0 BLOCKED`** (`97.5%`, `129` MCP calls, `0` diet/allergen/order-security violations, `1` delivery-fee budget overrun on Intent `#1`) |
 | Dependency audits | `npm` + `pip-audit` + Trivy | [DEPENDENCY_AUDIT.md](DEPENDENCY_AUDIT.md) | `npm`: **`0`**, `pip-audit`: **`0`**, Trivy OS CVEs: **`0`** across all 4 images |
 | Secret scan | Tracked repo (`352` files) | Regex secret & email audit | **`0` real leaks** |
-| Dev DB integrity | `twiggy_genie` | Read-only SQL | **UNTOUCHED** (`120 \| 3000 \| 1 \| 0`) |
+| Dev DB integrity | `twiggy_genie` | Read-only SQL | `120 \| 3000 \| 1 \| 1` (untouched by QA; QA used `twiggy_genie_qa`) |
 
 ## 3. Mandatory Gates Still Blocking Production Approval
 
-1. **Official 40-intent AI evaluation (`Gate 15`):** `.env` only configures Groq free tier (`8,000 TPM` / `100 RPD`); full `40/40` current-commit rerun requires a higher-quota provider key ([EVALUATION_REPORT.md](EVALUATION_REPORT.md)).
+1. **Official 40-intent AI evaluation (`Gate 15`):** Current-code live Gemini run (`gemini-3.5-flash-lite`, `eval-20261226T063726Z-6eceac`) scored **`39/40`** (`97.5%`); **Intent `#1`** failed because Gemini selected `Kadai Paneer (Regular)` at `₹272` (`₹272 + ₹35` delivery fee = **`₹307 > ₹300`** `max_total`, no order placed). Resolve Intent `#1` delivery-fee budget handling and re-verify ([EVALUATION_REPORT.md](EVALUATION_REPORT.md)).
 2. **Physical voice hardware acceptance (`Gate 9`):** Desktop Chrome/Edge, Android Chrome, and iOS Safari mic/speaker testing requires human execution ([VOICE_TEST_REPORT.md](VOICE_TEST_REPORT.md)).
 3. **Independent third-party penetration test (`Gate 17`):** Not yet executed ([EXTERNAL_PENTEST_SCOPE.md](EXTERNAL_PENTEST_SCOPE.md)).
 4. **Hosted production cloud infrastructure (`Gate 18`):** TLS/WAF, `COOKIE_SECURE=true`, managed secrets/rotation, private DB/Redis, Neon PITR backups + restore drill, monitoring/alerting, `WEATHER_ENABLED=false` (or licensed Open-Meteo), and upgrading `web` to non-EOL Alpine / `nginxinc/nginx-unprivileged:8080` ([PRODUCTION_DEPLOYMENT_RUNBOOK.md](../docs/PRODUCTION_DEPLOYMENT_RUNBOOK.md)).

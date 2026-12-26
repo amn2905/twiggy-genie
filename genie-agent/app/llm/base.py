@@ -20,6 +20,7 @@ class ToolCall:
     id: str
     name: str
     arguments_json: str
+    extra_content: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)

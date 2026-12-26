@@ -19,7 +19,7 @@
 | 12 | Frontend unit, build, Playwright & responsive/a11y | PASS | `23/23` Vitest, `20/20` Playwright, `35/35` viewports, `11/11` a11y clean |
 | 13 | Database migrations & dev DB untouched | PASS | `twiggy_genie`: **`120 / 3,000 / 1 / 0`** |
 | 14 | `npm audit` & `pip-audit` clean | PASS | **`0`** npm vulns; **`0`** Python vulns |
-| 15 | Official 40-intent evaluation (current commit) | **BLOCKED (Quota)** | Groq free tier (`8,000 TPM` / `100 RPD`) prevents full `40/40` rerun ([EVALUATION_REPORT.md](EVALUATION_REPORT.md)) |
+| 15 | Official 40-intent evaluation (live Gemini) | **PARTIAL (`39/40`)** | All `40/40` executed live on `gemini-3.5-flash-lite`: **`39 PASS, 1 FAIL, 0 PARTIAL, 0 BLOCKED`** (`dietary/allergen/order_security=0`, Intent #1 `₹272+₹35=₹307 > ₹300` delivery-fee overrun, no order placed) ([EVALUATION_REPORT.md](EVALUATION_REPORT.md)) |
 | 16 | Container security (Trivy) & secret scan | PASS (runtime) / **NOTE** | **`0` OS CVEs, `0` runtime PyPI CVEs, `0 CRITICAL`, `0 SECRETS`** across all 4 digest-pinned Alpine images; note stale upstream `setuptools@70.3.0` attestation SBOM & Alpine `3.21` EOL warning on `web` ([DEPENDENCY_AUDIT.md](DEPENDENCY_AUDIT.md)) |
 | 17 | External penetration test | **PENDING (External)** | Scope complete ([EXTERNAL_PENTEST_SCOPE.md](EXTERNAL_PENTEST_SCOPE.md)); third-party assessment not yet performed |
 | 18 | Hosted prod cloud infra & ops | **PENDING (Infra)** | Runbook complete ([PRODUCTION_DEPLOYMENT_RUNBOOK.md](../docs/PRODUCTION_DEPLOYMENT_RUNBOOK.md)); TLS/WAF, `COOKIE_SECURE=true`, managed secrets, backups/restore drill, alerting, non-EOL `nginxinc/nginx-unprivileged:8080` migration pending |

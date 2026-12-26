@@ -89,18 +89,22 @@ class OpenAICompatibleProvider(LLMProvider):
         out: list[dict[str, Any]] = []
         for msg in messages:
             if msg.role == "assistant" and msg.tool_calls:
+                serialized_tcs: list[dict[str, Any]] = []
+                for tc in msg.tool_calls:
+                    entry: dict[str, Any] = {
+                        "id": tc.id,
+                        "type": "function",
+                        "function": {"name": tc.name, "arguments": tc.arguments_json},
+                    }
+                    # Preserve provider extensions (e.g., Gemini `extra_content.google.thought_signature`).
+                    if tc.extra_content is not None:
+                        entry["extra_content"] = tc.extra_content
+                    serialized_tcs.append(entry)
                 out.append(
                     {
                         "role": "assistant",
                         "content": msg.content or None,
-                        "tool_calls": [
-                            {
-                                "id": tc.id,
-                                "type": "function",
-                                "function": {"name": tc.name, "arguments": tc.arguments_json},
-                            }
-                            for tc in msg.tool_calls
-                        ],
+                        "tool_calls": serialized_tcs,
                     }
                 )
             elif msg.role == "tool":
@@ -142,6 +146,11 @@ class OpenAICompatibleProvider(LLMProvider):
                 "LLM_NOT_CONFIGURED",
                 "LLM API key is not configured. Set GENIE_LLM_API_KEY (or LLM_API_KEY) in .env.",
             )
+        if not self.model_name or not self.model_name.strip():
+            raise LLMProviderError(
+                "LLM_NOT_CONFIGURED",
+                "LLM model ID is not configured. Set GENIE_LLM_MODEL (or LLM_MODEL) in .env.",
+            )
 
         payload: dict[str, Any] = {
             "model": self.model_name,
@@ -163,7 +172,7 @@ class OpenAICompatibleProvider(LLMProvider):
 
         owned_client = self._external_client is None
         client = self._external_client or httpx.AsyncClient(timeout=self._timeout_seconds)
-        tool_buffers: dict[int, dict[str, str]] = {}
+        tool_buffers: dict[int, dict[str, Any]] = {}
         finish_reason: str | None = None
         call_started = time.monotonic()
         emitted_any_event = False
@@ -247,6 +256,11 @@ class OpenAICompatibleProvider(LLMProvider):
                             "LLM_AUTH_ERROR",
                             "AI provider authentication failed. Check server LLM configuration.",
                         )
+                    elif resp.status_code == 404:
+                        raise LLMProviderError(
+                            "LLM_MODEL_NOT_FOUND",
+                            f"Configured AI model '{self.model_name}' was not found or is unavailable for this account.",
+                        )
                     elif resp.status_code >= 500:
                         raise LLMProviderError(
                             "LLM_PROVIDER_UNAVAILABLE",
@@ -299,7 +313,10 @@ class OpenAICompatibleProvider(LLMProvider):
                             for tc_delta in delta.get("tool_calls") or []:
                                 emitted_any_event = True
                                 idx = int(tc_delta.get("index", 0))
-                                buf = tool_buffers.setdefault(idx, {"id": "", "name": "", "arguments": ""})
+                                buf = tool_buffers.setdefault(
+                                    idx,
+                                    {"id": "", "name": "", "arguments": "", "extra_content": None},
+                                )
                                 if tc_delta.get("id"):
                                     buf["id"] = str(tc_delta["id"])
                                 fn = tc_delta.get("function") or {}
@@ -307,6 +324,8 @@ class OpenAICompatibleProvider(LLMProvider):
                                     buf["name"] += str(fn["name"])
                                 if fn.get("arguments"):
                                     buf["arguments"] += str(fn["arguments"])
+                                if isinstance(tc_delta.get("extra_content"), dict):
+                                    buf["extra_content"] = tc_delta["extra_content"]
                         break
 
                 if retry_wait is not None:
@@ -335,6 +354,7 @@ class OpenAICompatibleProvider(LLMProvider):
                         id=buf["id"] or f"call_{idx}",
                         name=buf["name"],
                         arguments_json=buf["arguments"] or "{}",
+                        extra_content=buf["extra_content"],
                     )
                 )
 

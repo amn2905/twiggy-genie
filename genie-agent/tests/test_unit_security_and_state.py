@@ -35,6 +35,7 @@ from app.llm.base import (
     LLMTextDelta,
     LLMToolCallReady,
     LLMUsageUpdate,
+    ToolCall,
     ToolDefinition,
 )
 from app.llm.openai_compatible import OpenAICompatibleProvider
@@ -543,3 +544,106 @@ def test_empty_genie_llm_alias_falls_back_to_llm_alias(monkeypatch: pytest.Monke
         GENIE_ENCRYPTION_KEY=make_test_fernet_key(),
     )
     assert cfg_ph.llm_configured is False
+
+
+@pytest.mark.asyncio
+async def test_gemini_extra_content_roundtrip_404_and_secret_redaction() -> None:
+    # 1. Google/Gemini key formats must be scrubbed cleanly.
+    fake_aiza = "AIzaSyDummyKeyValue1234567890abcdefgh"
+    fake_aq = "AQ.Ab8RN6DummyKeyValue1234567890abcdefghijklmno"
+    assert fake_aiza not in scrub_text(f"err {fake_aiza}")
+    assert fake_aq not in scrub_text(f"err {fake_aq}")
+
+    # 2. Blank model ID fails cleanly with LLM_NOT_CONFIGURED.
+    blank_provider = OpenAICompatibleProvider(
+        api_key="AIzaSyDummyKeyValue1234567890abcdefgh",
+        base_url="https://generativelanguage.googleapis.com/v1beta/openai/",
+        model="   ",
+    )
+    with pytest.raises(LLMProviderError) as exc_blank:
+        async for _ in blank_provider.stream_chat(messages=[], tools=[], temperature=0.1, max_tokens=64):
+            pass
+    assert exc_blank.value.code == "LLM_NOT_CONFIGURED"
+
+    # 3. HTTP 404 maps cleanly to LLM_MODEL_NOT_FOUND.
+    async def handler_404(req: httpx.Request) -> httpx.Response:
+        return httpx.Response(404, json={"error": {"code": 404, "message": "Model not found"}})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler_404)) as hc:
+        p404 = OpenAICompatibleProvider(
+            api_key=fake_aiza,
+            base_url="https://generativelanguage.googleapis.com/v1beta/openai/",
+            model="gemini-2.5-flash",
+            http_client=hc,
+        )
+        with pytest.raises(LLMProviderError) as exc_404:
+            async for _ in p404.stream_chat(messages=[], tools=[], temperature=0.1, max_tokens=64):
+                pass
+    assert exc_404.value.code == "LLM_MODEL_NOT_FOUND"
+
+    # 4. Streaming tool_calls preserve extra_content (thought_signature) and echo it on turn 2.
+    captured_bodies: list[dict] = []
+
+    async def handler_gemini(req: httpx.Request) -> httpx.Response:
+        body = json.loads(req.content.decode())
+        captured_bodies.append(body)
+        if len(captured_bodies) == 1:
+            sse = (
+                'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"tc1","type":"function",'
+                '"extra_content":{"google":{"thought_signature":"sig_abc123"}},'
+                '"function":{"name":"search_restaurants","arguments":"{\\"city\\":\\"Bengaluru\\"}"}}]}}]}\n\n'
+                'data: {"choices":[{"delta":{},"finish_reason":"tool_calls"}],"usage":{"prompt_tokens":40,"completion_tokens":12}}\n\n'
+                "data: [DONE]\n\n"
+            )
+        else:
+            sse = (
+                'data: {"choices":[{"delta":{"content":"Found Chaat Hub 1."},"finish_reason":"stop"}],'
+                '"usage":{"prompt_tokens":60,"completion_tokens":6}}\n\n'
+                "data: [DONE]\n\n"
+            )
+        return httpx.Response(200, headers={"content-type": "text/event-stream"}, content=sse.encode())
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler_gemini)) as hc:
+        pg = OpenAICompatibleProvider(
+            api_key=fake_aiza,
+            base_url="https://generativelanguage.googleapis.com/v1beta/openai/",
+            model="gemini-3.5-flash-lite",
+            http_client=hc,
+        )
+        tcs = []
+        async for ev in pg.stream_chat(
+            messages=[ChatMessage(role="user", content="Find veg")],
+            tools=[],
+            temperature=0.2,
+            max_tokens=128,
+        ):
+            if isinstance(ev, LLMToolCallReady):
+                tcs.append(ev.tool_call)
+        assert len(tcs) == 1
+        assert tcs[0].extra_content == {"google": {"thought_signature": "sig_abc123"}}
+
+        # Turn 2 echoes extra_content back cleanly.
+        text_parts = []
+        async for ev in pg.stream_chat(
+            messages=[
+                ChatMessage(role="user", content="Find veg"),
+                ChatMessage(role="assistant", content=None, tool_calls=tcs),
+                ChatMessage(role="tool", tool_call_id="tc1", name="search_restaurants", content="{}"),
+            ],
+            tools=[],
+            temperature=0.2,
+            max_tokens=128,
+        ):
+            if isinstance(ev, LLMTextDelta):
+                text_parts.append(ev.text)
+        assert "".join(text_parts) == "Found Chaat Hub 1."
+        assert captured_bodies[1]["messages"][1]["tool_calls"][0]["extra_content"] == {
+            "google": {"thought_signature": "sig_abc123"}
+        }
+
+    # 5. Groq/OpenAI tool calls without extra_content omit the key entirely.
+    p_std = OpenAICompatibleProvider(api_key="gsk_test", base_url="https://api.groq.com/openai/v1", model="m")
+    ser = p_std._serialize_messages(
+        [ChatMessage(role="assistant", content=None, tool_calls=[ToolCall(id="c1", name="view_cart", arguments_json="{}")])]
+    )
+    assert "extra_content" not in ser[0]["tool_calls"][0]

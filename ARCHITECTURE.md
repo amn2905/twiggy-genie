@@ -114,9 +114,9 @@ If **both** `default_budget` and `₹2,000` are exceeded, **both** independent s
 - Defined behind a minimal abstract protocol (`LLMProvider`) supporting streaming deltas and native tool-calling.
 - **Initial default adapter:** OpenAI-compatible HTTP client driven by:
   - `LLM_PROVIDER=openai_compatible`
-  - `LLM_BASE_URL` (e.g., OpenAI, OpenRouter, or compatible gateway)
-  - `LLM_API_KEY`
-  - `LLM_MODEL`
+  - `LLM_BASE_URL` (e.g., Google Gemini `https://generativelanguage.googleapis.com/v1beta/openai/`, Groq `https://api.groq.com/openai/v1`, OpenAI, or OpenRouter)
+  - `LLM_API_KEY` (redacted across logs/SSE including `gsk_*`, `sk-*`, `AIza*`, and `AQ.*`)
+  - `LLM_MODEL` (e.g., `gemini-3.5-flash-lite`; `OpenAICompatibleProvider` preserves optional `tool_calls[].extra_content` such as Gemini `thought_signature` across multi-turn tool loops and maps HTTP `404` to `LLM_MODEL_NOT_FOUND`)
 - **Extensibility:** Adding native `gemini` or `anthropic` adapters later only requires implementing the same `LLMProvider` interface and registering it in the provider factory—no changes to agent loop, MCP client, or UI streaming protocol.
 - **Deterministic test mode:** Automated unit/integration tests inject a scripted fake `LLMProvider` so CI and offline tests never hit paid APIs or fabricate live results.
 
