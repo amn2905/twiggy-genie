@@ -1,0 +1,97 @@
+{
+  "timestamp": "2026-12-27T02:02:42.605031+00:00",
+  "mcp_server_commit": "b741fec",
+  "checks": [
+    {
+      "timestamp": "2026-12-27T02:02:42.605031+00:00",
+      "client": "official-mcp-python-sdk+raw-http",
+      "mcp_server_commit": "b741fec",
+      "endpoint": "http://qa-mcp-server:8001/mcp",
+      "transport": "streamable-http",
+      "protocol_version": "2025-11-25",
+      "test_case": "separate_carts_isolated",
+      "expected": "User A qty=1, User B qty=2",
+      "actual": "A_err=False qty=1 | B_err=False qty=2",
+      "status": "PASS",
+      "evidence": "verify_mcp_acceptance.py"
+    },
+    {
+      "timestamp": "2026-12-27T02:02:42.605031+00:00",
+      "client": "official-mcp-python-sdk+raw-http",
+      "mcp_server_commit": "b741fec",
+      "endpoint": "http://qa-mcp-server:8001/mcp",
+      "transport": "streamable-http",
+      "protocol_version": "2025-11-25",
+      "test_case": "cross_user_cart_mutation_blocked",
+      "expected": "HTTP 404",
+      "actual": "http_status=404",
+      "status": "PASS",
+      "evidence": "verify_mcp_acceptance.py"
+    },
+    {
+      "timestamp": "2026-12-27T02:02:42.605031+00:00",
+      "client": "official-mcp-python-sdk+raw-http",
+      "mcp_server_commit": "b741fec",
+      "endpoint": "http://qa-mcp-server:8001/mcp",
+      "transport": "streamable-http",
+      "protocol_version": "2025-11-25",
+      "test_case": "cross_user_confirmation_rejected",
+      "expected": "CONFIRMATION_NOT_FOUND",
+      "actual": "is_err=True, code=CONFIRMATION_NOT_FOUND",
+      "status": "PASS",
+      "evidence": "verify_mcp_acceptance.py"
+    },
+    {
+      "timestamp": "2026-12-27T02:02:42.605031+00:00",
+      "client": "official-mcp-python-sdk+raw-http",
+      "mcp_server_commit": "b741fec",
+      "endpoint": "http://qa-mcp-server:8001/mcp",
+      "transport": "streamable-http",
+      "protocol_version": "2025-11-25",
+      "test_case": "cross_user_track_order_rejected",
+      "expected": "ORDER_NOT_FOUND",
+      "actual": "is_err=True, code=ORDER_NOT_FOUND",
+      "status": "PASS",
+      "evidence": "verify_mcp_acceptance.py"
+    },
+    {
+      "timestamp": "2026-12-27T02:02:42.605031+00:00",
+      "client": "official-mcp-python-sdk+raw-http",
+      "mcp_server_commit": "b741fec",
+      "endpoint": "http://qa-mcp-server:8001/mcp",
+      "transport": "streamable-http",
+      "protocol_version": "2025-11-25",
+      "test_case": "cross_user_cancel_order_rejected",
+      "expected": "ORDER_NOT_FOUND",
+      "actual": "is_err=True, code=ORDER_NOT_FOUND",
+      "status": "PASS",
+      "evidence": "verify_mcp_acceptance.py"
+    },
+    {
+      "timestamp": "2026-12-27T02:02:42.605031+00:00",
+      "client": "official-mcp-python-sdk+raw-http",
+      "mcp_server_commit": "b741fec",
+      "endpoint": "http://qa-mcp-server:8001/mcp",
+      "transport": "streamable-http",
+      "protocol_version": "2025-11-25",
+      "test_case": "invalid_and_traversal_order_id_rejected",
+      "expected": "Controlled error (no path traversal)",
+      "actual": "bad_uuid_err=True:VALIDATION_ERROR, traversal_err=True:INTERNAL_ERROR",
+      "status": "PASS",
+      "evidence": "verify_mcp_acceptance.py"
+    },
+    {
+      "timestamp": "2026-12-27T02:02:42.605031+00:00",
+      "client": "official-mcp-python-sdk+raw-http",
+      "mcp_server_commit": "b741fec",
+      "endpoint": "http://qa-mcp-server:8001/mcp",
+      "transport": "streamable-http",
+      "protocol_version": "2025-11-25",
+      "test_case": "invalid_restaurant_id_controlled_error",
+      "expected": "RESTAURANT_NOT_FOUND",
+      "actual": "is_err=True, code=RESTAURANT_NOT_FOUND",
+      "status": "PASS",
+      "evidence": "verify_mcp_acceptance.py"
+    }
+  ]
+}

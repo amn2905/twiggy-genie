@@ -1,0 +1,26 @@
+{
+  "timestamp": "2026-12-27T02:10:52.167Z",
+  "client": "@modelcontextprotocol/inspector@2.21.0 (Web UI, Chromium Playwright)",
+  "endpoint": "http://qa-mcp-server:8001/mcp",
+  "transport": "streamable-http",
+  "connected": true,
+  "expected_tools_count": 8,
+  "discovered_tools_in_ui": [
+    "search_restaurants",
+    "get_menu",
+    "add_to_cart",
+    "view_cart",
+    "preview_order",
+    "place_order",
+    "track_order",
+    "cancel_order"
+  ],
+  "search_restaurants_executed_in_ui": true,
+  "raw_token_exposed_in_dom": false,
+  "screenshots": [
+    "mcp_inspector_connected.png",
+    "mcp_inspector_tools.png",
+    "mcp_inspector_search_result.png"
+  ],
+  "status": "PASS"
+}

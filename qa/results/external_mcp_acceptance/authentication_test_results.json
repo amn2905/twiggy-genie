@@ -1,0 +1,84 @@
+{
+  "timestamp": "2026-12-27T02:02:42.605031+00:00",
+  "mcp_server_commit": "b741fec",
+  "checks": [
+    {
+      "timestamp": "2026-12-27T02:02:42.605031+00:00",
+      "client": "official-mcp-python-sdk+raw-http",
+      "mcp_server_commit": "b741fec",
+      "endpoint": "http://qa-mcp-server:8001/mcp",
+      "transport": "streamable-http",
+      "protocol_version": "2025-11-25",
+      "test_case": "missing_auth_header",
+      "expected": "HTTP 401 AUTHENTICATION_REQUIRED",
+      "actual": "401 AUTHENTICATION_REQUIRED",
+      "status": "PASS",
+      "evidence": "verify_mcp_acceptance.py"
+    },
+    {
+      "timestamp": "2026-12-27T02:02:42.605031+00:00",
+      "client": "official-mcp-python-sdk+raw-http",
+      "mcp_server_commit": "b741fec",
+      "endpoint": "http://qa-mcp-server:8001/mcp",
+      "transport": "streamable-http",
+      "protocol_version": "2025-11-25",
+      "test_case": "wrong_auth_scheme",
+      "expected": "HTTP 401 INVALID_TOKEN",
+      "actual": "401 INVALID_TOKEN",
+      "status": "PASS",
+      "evidence": "verify_mcp_acceptance.py"
+    },
+    {
+      "timestamp": "2026-12-27T02:02:42.605031+00:00",
+      "client": "official-mcp-python-sdk+raw-http",
+      "mcp_server_commit": "b741fec",
+      "endpoint": "http://qa-mcp-server:8001/mcp",
+      "transport": "streamable-http",
+      "protocol_version": "2025-11-25",
+      "test_case": "invalid_bearer_token",
+      "expected": "HTTP 401 INVALID_TOKEN",
+      "actual": "401 INVALID_TOKEN",
+      "status": "PASS",
+      "evidence": "verify_mcp_acceptance.py"
+    },
+    {
+      "timestamp": "2026-12-27T02:02:42.605031+00:00",
+      "client": "official-mcp-python-sdk+raw-http",
+      "mcp_server_commit": "b741fec",
+      "endpoint": "http://qa-mcp-server:8001/mcp",
+      "transport": "streamable-http",
+      "protocol_version": "2025-11-25",
+      "test_case": "expired_bearer_token",
+      "expected": "HTTP 401 TOKEN_EXPIRED",
+      "actual": "401 TOKEN_EXPIRED",
+      "status": "PASS",
+      "evidence": "verify_mcp_acceptance.py"
+    },
+    {
+      "timestamp": "2026-12-27T02:02:42.605031+00:00",
+      "client": "official-mcp-python-sdk+raw-http",
+      "mcp_server_commit": "b741fec",
+      "endpoint": "http://qa-mcp-server:8001/mcp",
+      "transport": "streamable-http",
+      "protocol_version": "2025-11-25",
+      "test_case": "revoked_bearer_token",
+      "expected": "HTTP 401 TOKEN_REVOKED",
+      "actual": "401 TOKEN_REVOKED",
+      "status": "PASS",
+      "evidence": "verify_mcp_acceptance.py"
+    },
+    {
+      "timestamp": "2026-12-27T02:02:42.605031+00:00",
+      "client": "official-mcp-python-sdk+raw-http",
+      "mcp_server_commit": "b741fec",
+      "endpoint": "http://qa-mcp-server:8001/mcp",
+      "transport": "streamable-http",
+      "protocol_version": "2025-11-25",
+      "test_case": "non_tool_approval_route_requires_auth",
+      "expected": "HTTP 401",
+      "actual": "401",
+      "status": "PASS",
+      "evidence": "verify_mcp_acceptance.py"
+    }
+  ]
+}

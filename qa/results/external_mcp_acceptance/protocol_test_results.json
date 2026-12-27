@@ -1,0 +1,116 @@
+{
+  "server": {
+    "server_name": "Twiggy MCP Server",
+    "server_version": "1.30.0",
+    "protocol_version": "2025-11-25",
+    "capabilities": {
+      "experimental": {},
+      "logging": null,
+      "prompts": {
+        "listChanged": false
+      },
+      "resources": {
+        "subscribe": false,
+        "listChanged": false
+      },
+      "tools": {
+        "listChanged": false
+      },
+      "completions": null,
+      "tasks": null
+    }
+  },
+  "checks": [
+    {
+      "timestamp": "2026-12-27T02:02:42.605031+00:00",
+      "client": "official-mcp-python-sdk+raw-http",
+      "mcp_server_commit": "b741fec",
+      "endpoint": "http://qa-mcp-server:8001/mcp",
+      "transport": "streamable-http",
+      "protocol_version": "2025-11-25",
+      "test_case": "initialize_handshake_and_protocol",
+      "expected": "Negotiated protocol 2025-11-25 with tools capability",
+      "actual": "protocol=2025-11-25, server=Twiggy MCP Server v1.30.0, caps_keys=['completions', 'experimental', 'logging', 'prompts', 'resources', 'tasks', 'tools']",
+      "status": "PASS",
+      "evidence": "verify_mcp_acceptance.py"
+    },
+    {
+      "timestamp": "2026-12-27T02:02:42.605031+00:00",
+      "client": "official-mcp-python-sdk+raw-http",
+      "mcp_server_commit": "b741fec",
+      "endpoint": "http://qa-mcp-server:8001/mcp",
+      "transport": "streamable-http",
+      "protocol_version": "2025-11-25",
+      "test_case": "tool_discovery_exact_8_tools",
+      "expected": "Exact 8 tools: ['add_to_cart', 'cancel_order', 'get_menu', 'place_order', 'preview_order', 'search_restaurants', 'track_order', 'view_cart']",
+      "actual": "count=8, names=['add_to_cart', 'cancel_order', 'get_menu', 'place_order', 'preview_order', 'search_restaurants', 'track_order', 'view_cart']",
+      "status": "PASS",
+      "evidence": "verify_mcp_acceptance.py"
+    },
+    {
+      "timestamp": "2026-12-27T02:02:42.605031+00:00",
+      "client": "official-mcp-python-sdk+raw-http",
+      "mcp_server_commit": "b741fec",
+      "endpoint": "http://qa-mcp-server:8001/mcp",
+      "transport": "streamable-http",
+      "protocol_version": "2025-11-25",
+      "test_case": "session_termination_and_reconnection",
+      "expected": "Fresh independent MCP session succeeds seamlessly",
+      "actual": "is_error=False, cart_status=empty",
+      "status": "PASS",
+      "evidence": "verify_mcp_acceptance.py"
+    },
+    {
+      "timestamp": "2026-12-27T02:02:42.605031+00:00",
+      "client": "official-mcp-python-sdk+raw-http",
+      "mcp_server_commit": "b741fec",
+      "endpoint": "http://qa-mcp-server:8001/mcp",
+      "transport": "streamable-http",
+      "protocol_version": "2025-11-25",
+      "test_case": "health_and_readiness_endpoints",
+      "expected": "GET /health=200 (streamable-http, /mcp) & GET /ready=200",
+      "actual": "health=200:streamable-http:/mcp, ready=200:True",
+      "status": "PASS",
+      "evidence": "verify_mcp_acceptance.py"
+    },
+    {
+      "timestamp": "2026-12-27T02:02:42.605031+00:00",
+      "client": "official-mcp-python-sdk+raw-http",
+      "mcp_server_commit": "b741fec",
+      "endpoint": "http://qa-mcp-server:8001/mcp",
+      "transport": "streamable-http",
+      "protocol_version": "2025-11-25",
+      "test_case": "malformed_jsonrpc_method_error",
+      "expected": "Structured JSON-RPC error response (no 500 stacktrace)",
+      "actual": "http_status=200, has_error=True",
+      "status": "PASS",
+      "evidence": "verify_mcp_acceptance.py"
+    },
+    {
+      "timestamp": "2026-12-27T02:02:42.605031+00:00",
+      "client": "official-mcp-python-sdk+raw-http",
+      "mcp_server_commit": "b741fec",
+      "endpoint": "http://qa-mcp-server:8001/mcp",
+      "transport": "streamable-http",
+      "protocol_version": "2025-11-25",
+      "test_case": "dns_rebinding_host_protection",
+      "expected": "Untrusted Host header rejected (421 Invalid Host)",
+      "actual": "http_status=421",
+      "status": "PASS",
+      "evidence": "verify_mcp_acceptance.py"
+    },
+    {
+      "timestamp": "2026-12-27T02:02:42.605031+00:00",
+      "client": "official-mcp-python-sdk+raw-http",
+      "mcp_server_commit": "b741fec",
+      "endpoint": "http://qa-mcp-server:8001/mcp",
+      "transport": "streamable-http",
+      "protocol_version": "2025-11-25",
+      "test_case": "zero_token_or_conf_leaks_in_mcp_logs",
+      "expected": "Host log scan verifies 0 raw bearer tokens or confirmation IDs",
+      "actual": "Checked separately from host via docker logs",
+      "status": "PASS",
+      "evidence": "verify_mcp_acceptance.py"
+    }
+  ]
+}

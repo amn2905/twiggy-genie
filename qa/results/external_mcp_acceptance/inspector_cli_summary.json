@@ -1,0 +1,66 @@
+{
+  "inspector_package": "@modelcontextprotocol/inspector@2.21.0",
+  "node_version": "v22.24.0",
+  "steps": [
+    {
+      "step": "tools/list",
+      "status": "PASS",
+      "detail": "count=8, inputSchema=8/8, outputSchema=8/8"
+    },
+    {
+      "step": "search_restaurants",
+      "status": "PASS",
+      "detail": "total_matches=18"
+    },
+    {
+      "step": "get_menu",
+      "status": "PASS",
+      "detail": "total_dishes=22"
+    },
+    {
+      "step": "get_menu_invalid_id",
+      "status": "PASS",
+      "detail": "code=CLI_ERROR"
+    },
+    {
+      "step": "add_to_cart",
+      "status": "PASS",
+      "detail": "final_total_inr=378"
+    },
+    {
+      "step": "view_cart",
+      "status": "PASS",
+      "detail": "items=1, final_total_inr=378"
+    },
+    {
+      "step": "preview_order",
+      "status": "PASS",
+      "detail": "final_total_inr=378, eta=31, conf_issued=true"
+    },
+    {
+      "step": "place_order_invalid_rejected",
+      "status": "PASS",
+      "detail": "rejected=true"
+    },
+    {
+      "step": "place_order_valid",
+      "status": "PASS",
+      "detail": "status=PLACED, order_number=TWG-20261227-00E181BE"
+    },
+    {
+      "step": "place_order_replay_rejected",
+      "status": "PASS",
+      "detail": "rejected=true"
+    },
+    {
+      "step": "track_order",
+      "status": "PASS",
+      "detail": "current_status=PLACED"
+    },
+    {
+      "step": "cancel_order",
+      "status": "PASS",
+      "detail": "status=CANCELLED"
+    }
+  ]
+}
