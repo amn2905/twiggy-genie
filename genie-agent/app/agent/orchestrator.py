@@ -825,8 +825,51 @@ class GenieOrchestrator:
             yield _finish_assistant(reply)
             return
 
+        # Track explicit per-message total budget cap (includes delivery + service fees).
+        # Never modifies or raises saved profile default_budget enforced by Commerce API.
+        active_max_total_inr: int | None = None
+        if intent.max_budget_inr is not None:
+            active_max_total_inr = int(intent.max_budget_inr)
+            repo.update_conversation_state(
+                self.db,
+                conversation,
+                state=conversation.state,
+                context_updates={"explicit_max_total_inr": active_max_total_inr},
+            )
+        else:
+            stored_max = (conversation.context_json or {}).get("explicit_max_total_inr")
+            if isinstance(stored_max, int) and stored_max > 0:
+                active_max_total_inr = stored_max
+
+        # Snapshot existing cart items before a substitution turn so the replaced item is
+        # removed ONLY after the new add_to_cart succeeds and passes all guardrails.
+        replace_target_item: dict[str, Any] | None = None
+        if intent.action == "replace_item":
+            try:
+                pre_cart_res, _ = await execute_mcp_tool(
+                    mcp_client,
+                    tool_name="view_cart",
+                    arguments={},
+                    timeout_seconds=self.settings.tool_timeout_seconds,
+                )
+                pre_items = (pre_cart_res.payload.get("items") or []) if not pre_cart_res.is_error else []
+                low_msg = user_message.lower()
+                matched = [
+                    it for it in pre_items
+                    if isinstance(it, dict) and str(it.get("dish_name", "")).strip().lower()
+                    and str(it.get("dish_name", "")).strip().lower() in low_msg
+                ]
+                if matched:
+                    replace_target_item = dict(matched[0])
+                elif len(pre_items) == 1 and isinstance(pre_items[0], dict):
+                    replace_target_item = dict(pre_items[0])
+            except McpClientError:
+                replace_target_item = None
+
         clarification = check_clarification_needed(
-            intent, has_cart_items=False, saved_default_budget=user.default_budget
+            intent,
+            has_cart_items=bool(replace_target_item),
+            saved_default_budget=user.default_budget,
         )
         if clarification is not None:
             repo.update_conversation_state(self.db, conversation, state=ConversationState.AWAITING_CLARIFICATION)
@@ -857,6 +900,7 @@ class GenieOrchestrator:
                     conversation_state=conversation.state,
                     response_language=response_language,
                     context_json=conversation.context_json,
+                    explicit_max_total_inr=active_max_total_inr,
                 ),
             )
         ]
@@ -982,6 +1026,26 @@ class GenieOrchestrator:
                     )
                     continue
 
+                # Snapshot cart quantities before add_to_cart when enforcing an explicit per-message total cap
+                # so an over-budget addition (including delivery + service fees) can be reverted cleanly.
+                prev_dish_qty = 0
+                if tc.name == "add_to_cart" and active_max_total_inr is not None:
+                    try:
+                        pre_cart, _ = await execute_mcp_tool(
+                            mcp_client,
+                            tool_name="view_cart",
+                            arguments={},
+                            timeout_seconds=self.settings.tool_timeout_seconds,
+                        )
+                        if not pre_cart.is_error:
+                            target_did = str(clean_args.get("dish_id", ""))
+                            for it in pre_cart.payload.get("items") or []:
+                                if isinstance(it, dict) and str(it.get("dish_id", "")) == target_did:
+                                    prev_dish_qty = int(it.get("quantity", 0))
+                                    break
+                    except McpClientError:
+                        prev_dish_qty = 0
+
                 yield make_sse_event("tool.started", {"tool": tc.name, "status": "running"})
                 try:
                     result, dt = await execute_mcp_tool(
@@ -1007,7 +1071,141 @@ class GenieOrchestrator:
                     )
                     continue
 
+                # HARD BUDGET GUARDRAIL: Enforce user's explicit per-message total budget
+                # INCLUDING delivery_fee_inr and service_fee_inr (never rely on LLM math alone).
+                replaced_note = ""
+                if (
+                    not result.is_error
+                    and active_max_total_inr is not None
+                    and tc.name in {"add_to_cart", "preview_order"}
+                ):
+                    raw_final = result.payload.get("final_total_inr")
+                    # When substituting an existing cart line, evaluate the projected total
+                    # after removing the item being replaced (not both items stacked temporarily).
+                    pending_replace_offset = 0
+                    if (
+                        tc.name == "add_to_cart"
+                        and replace_target_item is not None
+                        and str(replace_target_item.get("dish_id", "")) != str(clean_args.get("dish_id", ""))
+                    ):
+                        pending_replace_offset = int(replace_target_item.get("item_total_inr") or 0)
+                    projected_total = (
+                        int(raw_final) - pending_replace_offset
+                        if isinstance(raw_final, (int, float))
+                        else None
+                    )
+                    if projected_total is not None and projected_total > active_max_total_inr:
+                        final_total_val = projected_total
+                        subtotal_val = max(0, int(result.payload.get("subtotal_inr") or 0) - pending_replace_offset)
+                        delivery_val = int(result.payload.get("delivery_fee_inr") or 0)
+                        service_val = int(result.payload.get("service_fee_inr") or 0)
+                        max_sub = max(0, active_max_total_inr - delivery_val - service_val)
+                        reverted = False
+                        if tc.name == "add_to_cart":
+                            target_did = str(clean_args.get("dish_id", ""))
+                            added_item_id: str | None = None
+                            for it in result.payload.get("items") or []:
+                                if isinstance(it, dict) and str(it.get("dish_id", "")) == target_did:
+                                    added_item_id = str(it.get("cart_item_id", "")) or None
+                                    break
+                            if added_item_id:
+                                try:
+                                    rev_res = (
+                                        await mcp_client.remove_cart_item(added_item_id)
+                                        if prev_dish_qty <= 0
+                                        else await mcp_client.update_cart_item(added_item_id, prev_dish_qty)
+                                    )
+                                    reverted = not rev_res.is_error
+                                except McpClientError:
+                                    reverted = False
+                        else:
+                            repo.invalidate_pending_actions(
+                                self.db, user_id=user.user_id, conversation_id=conversation.id
+                            )
+                            repo.update_conversation_state(
+                                self.db, conversation, state=ConversationState.IDLE
+                            )
+                            reverted = True
+                        block_msg = (
+                            f"Total ₹{final_total_val} (subtotal ₹{subtotal_val} + delivery ₹{delivery_val}"
+                            f"{f' + service ₹{service_val}' if service_val else ''}) exceeds your "
+                            f"explicit budget of ₹{active_max_total_inr}. "
+                            f"Maximum dish subtotal to stay within ₹{active_max_total_inr} including fees is ₹{max_sub}."
+                        )
+                        repo.record_tool_event(
+                            self.db,
+                            conversation_id=conversation.id,
+                            message_id=user_msg_row.id,
+                            tool_name=tc.name,
+                            input_summary=sanitize_args_summary(tc.name, clean_args),
+                            output_summary={
+                                "error_code": "EXPLICIT_BUDGET_EXCEEDED",
+                                "reason": "EXPLICIT_BUDGET_EXCEEDED",
+                                "final_total_inr": final_total_val,
+                                "max_total_inr": active_max_total_inr,
+                                "delivery_fee_inr": delivery_val,
+                                "service_fee_inr": service_val,
+                                "reverted": reverted,
+                            },
+                            execution_status="blocked",
+                            execution_time_ms=dt,
+                        )
+                        yield make_sse_event(
+                            "tool.failed",
+                            {
+                                "tool": tc.name,
+                                "status": "blocked",
+                                "error": block_msg,
+                            },
+                        )
+                        if tc.name == "preview_order":
+                            yield make_sse_event(
+                                "clarification.required",
+                                {"question": block_msg, "reason": "explicit_budget_exceeded"},
+                            )
+                        llm_messages.append(
+                            ChatMessage(
+                                role="tool",
+                                tool_call_id=tc.id,
+                                name=tc.name,
+                                content=(
+                                    f"BLOCKED BY BUDGET GUARDRAIL: {block_msg} "
+                                    f"{'The over-budget addition was reverted from the cart. ' if tc.name == 'add_to_cart' and reverted else ''}"
+                                    "Pick a cheaper dish with price <= ₹"
+                                    f"{max_sub} so final_total_inr <= ₹{active_max_total_inr}, or tell the user clearly and ask before exceeding ₹{active_max_total_inr}."
+                                ),
+                            )
+                        )
+                        continue
+
+                # Complete substitution by removing the replaced cart item only after the new
+                # add_to_cart succeeded and passed dietary, allergen, and budget checks.
+                if (
+                    not result.is_error
+                    and tc.name == "add_to_cart"
+                    and replace_target_item is not None
+                    and str(replace_target_item.get("dish_id", "")) != str(clean_args.get("dish_id", ""))
+                    and replace_target_item.get("cart_item_id")
+                ):
+                    try:
+                        rm_res = await mcp_client.remove_cart_item(str(replace_target_item["cart_item_id"]))
+                        if not rm_res.is_error:
+                            replaced_note = f" (Replaced {replace_target_item.get('dish_name', 'previous item')}.)"
+                            replace_target_item = None
+                            refreshed_cart, _ = await execute_mcp_tool(
+                                mcp_client,
+                                tool_name="view_cart",
+                                arguments={},
+                                timeout_seconds=self.settings.tool_timeout_seconds,
+                            )
+                            if not refreshed_cart.is_error:
+                                result = refreshed_cart
+                    except McpClientError:
+                        replaced_note = ""
+
                 summary_text, out_meta = summarize_tool_output(tc.name, result)
+                if replaced_note:
+                    summary_text = f"{summary_text}{replaced_note}"
                 repo.record_tool_event(
                     self.db,
                     conversation_id=conversation.id,

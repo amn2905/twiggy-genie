@@ -79,11 +79,16 @@ def parse_intent(message: str, *, saved_diet: str | None = None) -> ParsedIntent
     low = text.lower()
     intent = ParsedIntent()
 
-    # Budget extraction (e.g., "under ₹300", "below 250", "under rs 400")
+    # Budget extraction (e.g., "under ₹300", "below 250", "under rs 400", "budget of 350", "300 ke andar")
     m_budget = re.search(
-        r"(?:under|below|max|budget|within)\s*(?:₹|rs\.?|inr)?\s*(\d{2,5})(?!\s*(?:min(?:ute)?s?|hrs?|hours?|km)\b)",
+        r"(?:under|below|max(?:imum)?|at\s+most|less\s+than|up\s*to|no(?:t)?\s+more\s+than|within|budget(?:\s+(?:of|is|cap))?)\s*(?:₹|rs\.?|inr)?\s*(\d{2,5})(?!\s*(?:min(?:ute)?s?|hrs?|hours?|km|g|kg|ml|items?|dishes?|people|persons?)\b)",
         low,
     )
+    if not m_budget:
+        m_budget = re.search(
+            r"(?:₹|rs\.?|inr)?\s*(\d{2,5})\s*(?:ke\s+andar|tak|se\s+kam)\b",
+            low,
+        )
     if m_budget:
         intent.max_budget_inr = int(m_budget.group(1))
 

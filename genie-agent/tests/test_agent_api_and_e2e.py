@@ -491,3 +491,129 @@ async def test_full_multiturn_dual_approval_prompt_injection_and_gate_security()
                 client, jwt_token=jwt_token, conversation_id=conv_id, message="Actually, show North Indian options."
             )
             assert any(n == "error" and d["code"] == "LLM_RATE_LIMITED" for n, d in evs)
+
+
+@pytest.mark.asyncio
+async def test_explicit_total_budget_guardrail_and_item_substitution() -> None:
+    cfg = _make_settings()
+    app = create_app(cfg)
+    async with app.router.lifespan_context(app):
+        fake_llm = ScriptedLLMProvider([])
+        app.state.llm_provider_override = fake_llm
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+            # Saved default_budget=500 so Commerce API allows ₹378, while explicit per-message cap is ₹350.
+            jwt_token, _ = await _register_user(diet="veg", allergens=["peanut"], budget=500)
+
+            # 1. Dish D0001 (₹343) + ₹35 delivery = ₹378 > ₹350 explicit cap -> deterministically reverted!
+            fake_llm.push(
+                tool_step("add_to_cart", {"dish_id": "D0001", "quantity": 1}),
+                text_step("That dish exceeds ₹350 including delivery."),
+            )
+            _, evs = await _stream_chat(
+                client, jwt_token=jwt_token, message="order something spicy under ₹350"
+            )
+            conv_id = dict(evs)["conversation.created"]["conversation_id"]
+            assert any(
+                n == "tool.failed"
+                and d.get("tool") == "add_to_cart"
+                and d.get("status") == "blocked"
+                and "₹378" in d.get("error", "")
+                and "₹35" in d.get("error", "")
+                for n, d in evs
+            ), evs
+
+            async with httpx.AsyncClient(timeout=15.0) as ext:
+                cart_after = (
+                    await ext.get(f"{API_URL}/api/cart", headers={"Authorization": f"Bearer {jwt_token}"})
+                ).json()
+                assert cart_after["items"] == [], f"Over-budget dish was not reverted: {cart_after}"
+
+                # 2. If over-budget item is already in cart, preview_order must NOT open confirmation gate.
+                ins = await ext.post(
+                    f"{API_URL}/api/cart/items",
+                    headers={"Authorization": f"Bearer {jwt_token}"},
+                    json={"dish_id": "D0001", "quantity": 1},
+                )
+                assert ins.status_code == 201
+
+            fake_llm.push(
+                tool_step("preview_order", {}),
+                text_step("Total exceeds ₹350 including delivery."),
+            )
+            _, evs = await _stream_chat(
+                client, jwt_token=jwt_token, conversation_id=conv_id, message="preview my order under ₹350"
+            )
+            assert any(n == "tool.failed" and d.get("tool") == "preview_order" and d.get("status") == "blocked" for n, d in evs), evs
+            assert any(n == "clarification.required" and d.get("reason") == "explicit_budget_exceeded" for n, d in evs), evs
+            assert not any(n == "order.confirmation.required" for n, _ in evs), evs
+
+            db_eng = create_engine(_assert_safe_test_db())
+            with db_eng.connect() as conn:
+                blocked_rows = conn.execute(
+                    text(
+                        "SELECT count(*) FROM genie.conversation_tool_events "
+                        "WHERE conversation_id = :cid AND execution_status = 'blocked' "
+                        "AND output_summary->>'error_code' = 'EXPLICIT_BUDGET_EXCEEDED'"
+                    ),
+                    {"cid": conv_id},
+                ).scalar()
+                active_pending = conn.execute(
+                    text(
+                        "SELECT count(*) FROM genie.pending_order_actions "
+                        "WHERE conversation_id = :cid AND approval_state IN ('AWAITING_BUDGET_APPROVAL','AWAITING_HIGH_VALUE_APPROVAL','AWAITING_ORDER_CONFIRMATION')"
+                    ),
+                    {"cid": conv_id},
+                ).scalar()
+            db_eng.dispose()
+            assert blocked_rows >= 2
+            assert active_pending == 0
+
+            # 3. Item substitution (replace_item): find a second safe veg dish from R001 <= ₹300.
+            async with httpx.AsyncClient(timeout=15.0) as ext:
+                menu_resp = await ext.get(
+                    f"{API_URL}/api/restaurants/R001/menu?diet=veg&exclude_allergens=peanut"
+                )
+                assert menu_resp.status_code == 200
+                alt_dish = next(
+                    d for d in menu_resp.json()["items"]
+                    if d["id"] != "D0001" and d["is_available"] is True and d["price"] <= 300
+                )
+
+            # Raise explicit turn budget to ₹500 (still <= saved default_budget=500).
+            # Replacing D0001 (₹343) with alt_dish (<=₹300) should leave ONLY alt_dish in cart!
+            fake_llm.push(
+                tool_step("add_to_cart", {"dish_id": alt_dish["id"], "quantity": 1}),
+                text_step(f"Replaced with {alt_dish['name']}."),
+            )
+            _, evs = await _stream_chat(
+                client,
+                jwt_token=jwt_token,
+                conversation_id=conv_id,
+                message=f"replace it with {alt_dish['name']} under ₹500",
+            )
+            assert any(n == "tool.completed" and d.get("tool") == "add_to_cart" for n, d in evs), evs
+            async with httpx.AsyncClient(timeout=15.0) as ext:
+                cart_sub = (
+                    await ext.get(f"{API_URL}/api/cart", headers={"Authorization": f"Bearer {jwt_token}"})
+                ).json()
+            assert len(cart_sub["items"]) == 1, f"Old item was not removed on replace: {cart_sub['items']}"
+            assert cart_sub["items"][0]["dish_id"] == alt_dish["id"]
+
+            # Failed substitution (nonveg D0002 rejected by backend guardrail) must leave alt_dish safely in cart!
+            fake_llm.push(
+                tool_step("add_to_cart", {"dish_id": "D0002", "quantity": 1}),
+                text_step("Cannot replace with a non-veg dish."),
+            )
+            _, evs = await _stream_chat(
+                client,
+                jwt_token=jwt_token,
+                conversation_id=conv_id,
+                message="swap it for dish D0002",
+            )
+            assert any(n == "tool.failed" and d.get("tool") == "add_to_cart" for n, d in evs), evs
+            async with httpx.AsyncClient(timeout=15.0) as ext:
+                cart_keep = (
+                    await ext.get(f"{API_URL}/api/cart", headers={"Authorization": f"Bearer {jwt_token}"})
+                ).json()
+            assert len(cart_keep["items"]) == 1
+            assert cart_keep["items"][0]["dish_id"] == alt_dish["id"]

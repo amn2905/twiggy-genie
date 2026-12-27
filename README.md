@@ -409,8 +409,10 @@ All official intent evaluations use `docker-compose.eval.yml` (isolated ports `5
 | Run / Artifact | Config | Result | Notes |
 | --- | --- | --- | --- |
 | `history/pre_groq_baseline/` | No live LLM key | `6 PASS`, `0 FAIL`, `0 PARTIAL`, `34 BLOCKED` | `15.0%` overall (`100.0%` excl. blocked); deterministic intents only |
-| `report.json` / `history/groq_run_1_baseline/` | Pre-hardening `openai_compatible` / `openai/gpt-oss-120b` (run `eval-20261222T031805Z-147a7f`) | **`40 PASS`**, `0 FAIL`, `0 PARTIAL`, `0 BLOCKED` | `0` committed violations (`dietary`, `allergen`, `budget`, `order_security`), `31` executed MCP calls, avg `1,147.33 ms`, P95 `2,323.85 ms`, `219,582` input + `26,066` output tokens, `$0.090969` list-rate equiv (`$0.33/$0.71` per 1M; free tier bills `$0.00` within limits) |
-| Post-hardening rerun (Run 2) | Hardened prompt/compaction build on Groq free tier | **Blocked by rate limit** | Stopped by Groq `100/100` RPD limit (`retry-after: 864s`); the historical `40/40` baseline is **not** claimed as re-verified on the latest commit |
+| **Pre-hardening Groq baseline** (`history/groq_run_1_baseline/`) | Pre-hardening `openai_compatible` / `openai/gpt-oss-120b` (`eval-20261222T031805Z-147a7f`) | **`40 PASS`**, `0 FAIL`, `0 PARTIAL`, `0 BLOCKED` | Historical baseline: `0` violations, `31` MCP calls, avg `1,147.33 ms`, P95 `2,323.85 ms`, `219,582` in / `26,066` out tokens, `$0.090969` list-rate equiv |
+| **Post-hardening Groq bounded rerun** (`qa/results/eval_official/`) | `12d646e` / `openai/gpt-oss-120b` (`retries=0`) | `3 PASS`, `0 FAIL`, `0 PARTIAL`, `3 BLOCKED` | Stopped by Groq free-tier `429` limits (`intents 1–6`) |
+| **Gemini 3.5 Flash Lite prior run** (`qa/results/eval_gemini_40/`) | `openai_compatible` / `gemini-3.5-flash-lite` (`eval-20261226T063726Z-6eceac`) | **`39 PASS`**, `1 FAIL`, `0 PARTIAL`, `0 BLOCKED` | `97.5%`, `129` MCP calls, `diet/allergen/security=0`, **`budget=1`** (Intent `#1`: `₹272 + ₹35 = ₹307 > ₹300`, no order placed) |
+| **Gemini 3.5 Flash Lite audit run** (`qa/results/eval_gemini_40_audit/`) | `openai_compatible` / `gemini-3.5-flash-lite` (`eval-20261227T015504Z-c4122e`, after fee-inclusive budget guardrail) | **`40 PASS`**, `0 FAIL`, `0 PARTIAL`, `0 BLOCKED` | **`100.0%`**, **`0/0/0/0` violations**, `129` MCP calls (`3.225`/intent), avg `9,376.28 ms`, P95 `23,239.61 ms`, `1,677,382` in / `16,108` out tokens, USD cost `unavailable` (pricing env vars unset), `1` runner `429` retry (Intent `#12`); caveat: intents `[1, 15, 34, 40]` hit the 8-call turn limit and returned fallback text |
 
 Additional suites recorded in [evaluations/results/report.md](evaluations/results/report.md):
 
@@ -516,7 +518,9 @@ Use that token as `Authorization: Bearer tg_mcp_<opaque_token_returned_once>` wh
 
 ## Limitations and Roadmap
 
-- **Post-hardening 40-intent evaluation rerun:** Pending Groq quota reset (or higher-tier API key) to re-verify the full 40-intent suite on the latest commit after prompt compaction and conversational hardening.
+- **Latest official 40-intent evaluation (`gemini-3.5-flash-lite`):** After adding the fee-inclusive explicit total-budget guardrail, the audit run (`qa/results/eval_gemini_40_audit/`, `eval-20261227T015504Z-c4122e`) achieved **`40 PASS, 0 FAIL, 0 PARTIAL, 0 BLOCKED`** (`0/0/0/0` violations); the earlier **`39/40`** run (`eval-20261226T063726Z-6eceac`) is preserved separately. Caveat: intents `[1, 15, 34, 40]` hit the 8-tool turn cap and emitted generic fallback text, and token usage remains high (`1.68M` input tokens).
+- **Good-to-have gaps:** Derived preference memory from past orders (`PreferenceMemoryStore` is currently a `NullPreferenceMemory` stub) is not implemented. Order tracking uses 5-second REST polling on `/orders/:orderId` and manual refresh in chat rather than dedicated order SSE/WebSocket subscriptions.
+- **External MCP desktop UI checks:** Protocol interoperability (`2025-11-25`, 8/8 tools with typed input/output schemas) was verified directly over raw HTTP JSON-RPC and the official Python SDK; interactive Cursor / Claude Desktop / `@modelcontextprotocol/inspector@2.x` (requires Node `>=22.23.4`, local Node is `20.20.0`) sessions remain pending.
 - **Voice hardware & browser support:** Real microphone/speaker testing across desktop/mobile hardware has not been performed. `SpeechRecognition` is primarily Chromium-only; Hinglish TTS voice quality varies by OS.
 - **Hinglish response consistency:** Auto-mode language detection handles input well, though the LLM occasionally opens Hinglish replies in English.
 - **LLM adversarial checks:** The 19/19 archived adversarial suite verifies backend/MCP guarantees deterministically; full live-LLM adversarial prompting remains to be executed and archived.

@@ -17,6 +17,7 @@ from app.agent.confirmation_gate import (
 )
 from app.agent.intent_parser import parse_intent
 from app.agent.planner import check_clarification_needed
+from app.agent.prompts import build_system_prompt
 from app.agent.safety import (
     strip_sensitive_fields,
     validate_tool_arguments,
@@ -647,3 +648,44 @@ async def test_gemini_extra_content_roundtrip_404_and_secret_redaction() -> None
         [ChatMessage(role="assistant", content=None, tool_calls=[ToolCall(id="c1", name="view_cart", arguments_json="{}")])]
     )
     assert "extra_content" not in ser[0]["tool_calls"][0]
+
+
+def test_explicit_budget_parser_and_prompt_fee_rule() -> None:
+    from app.mcp.token_bridge import AuthenticatedUserContext
+
+    cases = [
+        ("order something spicy under 300 that arrives in 30 minutes", 300, 30),
+        ("veg dinner below ₹350", 350, None),
+        ("budget of 450 please", 450, None),
+        ("at most rs. 280", 280, None),
+        ("less than 200", 200, None),
+        ("300 ke andar kuch teekha", 300, None),
+        ("350 tak dosa dikhao", 350, None),
+        ("spicy food arriving in 25 minutes", None, 25),
+    ]
+    for msg, exp_budget, exp_eta in cases:
+        parsed = parse_intent(msg, saved_diet="veg")
+        assert parsed.max_budget_inr == exp_budget, f"{msg}: got {parsed.max_budget_inr}"
+        assert parsed.max_eta_minutes == exp_eta, f"{msg}: got {parsed.max_eta_minutes}"
+
+    user_ctx = AuthenticatedUserContext(
+        user_id="u1",
+        name="Audit User",
+        email="audit@example.com",
+        diet="veg",
+        allergens=["peanut"],
+        default_budget=500,
+        city="Bengaluru",
+        default_address="10 MG Road",
+        lat=None,
+        lng=None,
+        preferred_language="en",
+    )
+    prompt = build_system_prompt(
+        user_ctx,
+        conversation_state="IDLE",
+        explicit_max_total_inr=300,
+    )
+    assert "EXPLICIT MESSAGE BUDGET: final_total_inr (dish subtotal + delivery fee + service fee) MUST NOT exceed ₹300." in prompt
+    assert "budget=₹500" in prompt
+    assert "delivery and service fees" in prompt
