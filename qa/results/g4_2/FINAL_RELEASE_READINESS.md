@@ -1,15 +1,15 @@
 # Twiggy Genie — G4.2 Final Release-Readiness Assessment
 
-- **Assessment date:** `2026-12-27`
+- **Assessment date:** `2026-12-27` *(revised after G4.2.1 final defect closure & fresh Trivy `v0.77.0` scan)*
 - **Repository:** `https://github.com/amn2905/twiggy-genie.git` (`main`)
-- **Starting HEAD / Final HEAD:** Started G4.2 at `9bc8b81` (`1b87a12` confirmed ancestor). During G4.2 an external commit `61a00b2` was committed/pushed to `origin/main` (containing G4.2 docs, `web/nginx.conf`, `web/src/app/providers.tsx`, `git_audit.md`, adversarial and preference reports). No commits, pushes, or deployments were performed by the agent.
-- **Final Release Decision:** **`CONDITIONALLY READY`** *(Not yet approved for unattended public production launch until the listed external gates & owner approvals close.)*
+- **HEAD / `origin/main`:** `fc16df9` (G4.2 started at `9bc8b81`; external commits `61a00b2` and `fc16df9` landed on `main`; G4.2.1 changes remain uncommitted). No commits, pushes, or deployments were performed by the agent.
+- **Final Release Decision:** **`NOT READY`** *(Revised from G4.2 `CONDITIONALLY READY` solely because the fresh G4.2.1 Trivy `v0.77.0` scan identified **`6 CRITICAL` and `13 HIGH` real unpatched `nginx 1.28.2-r1` CVEs** in `twiggy-genie-qa-qa-web:latest`, all fixed in `1.28.3-r10`. Application code, Python backend images, guardrails, DB migrations, and all G4.2.1 UI/E2E/hygiene defects are closed. Rebuilding `web` with `--pull --no-cache` to pull `nginx >= 1.28.3-r10` and confirming `0` Critical/High on Trivy restores `CONDITIONALLY READY` status pending external gates.)*
 
 ---
 
 ## 1. Executive Summary
 
-Twiggy Genie passes **every deterministic functional, architectural, guardrail, migration-drill, dependency-audit, and container-hardening gate** executed in G4.2 (`0` Critical and `0` High code/dependency vulnerabilities). It is **not** unconditionally ready for public launch because live LLM Intent #40 and live browser Genie chat remain `BLOCKED` by Gemini free-tier HTTP `429` quota, physical microphone/TTS hardware checks and Cursor desktop checks are `BLOCKED`, an independent third-party staging pentest has not been executed, Trivy OS image scans were not re-run in G4.2, and production hosting/domain/paid-LLM/migration approvals remain open.
+Twiggy Genie passes **every deterministic functional, architectural, guardrail, migration-drill, frontend-dependency, and Python-dependency gate** executed in G4.2 and G4.2.1 (`16/16` Playwright validation PASS, `30/30` Vitest PASS, `0` npm/pip vulnerabilities, `0` Alpine OS CVEs across all 3 Python backend images). **However, release status is revised to `NOT READY`** because the fresh G4.2.1 Trivy `v0.77.0` scan found **`6 CRITICAL`, `13 HIGH`, `13 MEDIUM`, and `1 LOW` genuine CVEs in the cached `nginx 1.28.2-r1` package** inside `twiggy-genie-qa-qa-web:latest` (all upstream-fixed in `1.28.3-r10`; no automatic upgrade was performed per G4.2.1 rules). Live LLM Intent #40 and Journey D (`BLOCKED` HTTP `429`), physical voice checks (`BLOCKED`), Cursor desktop (`BLOCKED`), third-party staging pentest (`NOT EXECUTED`), and hosting/migration approvals also remain open. See [`qa/results/g4_2_1/defect_closure_report.md`](../g4_2_1/defect_closure_report.md) and [`qa/results/g4_2_1/trivy_report.md`](../g4_2_1/trivy_report.md).
 
 ## 2. Readiness Breakdown by Dimension
 
@@ -17,7 +17,7 @@ Twiggy Genie passes **every deterministic functional, architectural, guardrail, 
 | --- | :---: | --- |
 | **Functional Readiness (Deterministic)** | **PASS** | `commerce-api` `54/54`, `mcp-server` `24/24`, `genie-agent` `38/38` (`4` env-gated skips), `vitest` `30/30`, G2 `12/12`, G3 `12/12`, external MCP `2025-11-25` (`8/8` tools), Playwright core flows working |
 | **Functional Readiness (Live LLM)** | **BLOCKED** | Pre-G2/Post-G2 historical `40/40`; Post-G3 `39/40` (`#40` `PROVIDER_RATE_LIMITED`); G4 Journey D `BLOCKED` HTTP `429`; `0` Gemini calls in G4.2 |
-| **Security Readiness (Automated)** | **PASS** | `npm audit=0`, `pip-audit=0` (`3/3` services), `19/19` adversarial, `0` real secrets, non-root `CapDrop=[ALL]` + `no-new-privileges:true`, loopback bindings, single `Content-Type` + security headers |
+| **Security Readiness (Automated)** | **FAIL (`qa-web` OS pkg)** | `npm audit=0`, `pip-audit=0`, `19/19` adversarial, `0` secrets, `0` OS CVEs in 3 Python images (stale `setuptools 70.3.0` SBOM; runtime `84.2.1`), **BUT `qa-web` has `6C/13H/13M/1L` real `nginx 1.28.2-r1` CVEs** (`1.28.3-r10` fixes all) |
 | **Security Readiness (External)** | **PENDING** | Third-party staging pentest `NOT EXECUTED`; Trivy base-image re-scan pending on release digests |
 | **Operational Readiness** | **PASS** *(docs ready)* | Multi-replica Redis Pub/Sub + ZSET SSE leases verified (`429` cap, `50.58 ms` cross-instance cancel); `0004`/`0005` + `pg_dump -Fc` drill verified; runbook & deployment plan complete |
 | **External / Hardware Readiness** | **BLOCKED** | Physical Chrome/Edge/Android/iOS mic & TTS tests `BLOCKED`; Cursor desktop `BLOCKED` (`Cursor.exe` absent); MCP Inspector Web UI/CLI `PASS` (M3) |
@@ -37,7 +37,9 @@ Twiggy Genie passes **every deterministic functional, architectural, guardrail, 
 | G3 Live Order Tracking (`run_order_tracking_eval.py`) | `12` | `0` | `0` | `0` | **PASS** | `order_tracking/report.md` |
 | Distributed 2-Instance SSE (reused G4.1) | `10` | `0` | `0` | `0` | **PASS** | `qa/results/g4_1/two_instance_sse.json` |
 | Frontend `tsc --noEmit` + Vitest + `vite build` | `30` | `0` | `0` | `0` | **PASS** | `minor_defects.md` |
-| Playwright `g4_2_validation.spec.ts` (strict) | `12` | `2`\* | `0` | `0` | **PARTIAL** | `browser_validation_report.md` |
+| Playwright `g4_2_validation.spec.ts` (G4.2.1 final) | `16` | `0` | `0` | `0` | **PASS** | `qa/results/g4_2_1/browser_validation_report.md` |
+| Trivy `v0.77.0` (`qa-commerce`, `qa-mcp`, `qa-genie`) | `0` OS CVEs | `0` *(3 stale SBOM)* | `0` | `0` | **PASS** *(SBOM note)* | `qa/results/g4_2_1/trivy_report.md` |
+| Trivy `v0.77.0` (`qa-web`, `nginx 1.28.2-r1`) | `0` | `33` (`6C/13H/13M/1L`) | `0` | `0` | **FAIL** | `qa/results/g4_2_1/trivy_report.md` |
 | `npm audit` (prod & full) | `0` vulns | `0` | `0` | `0` | **PASS** | `security_report.md` |
 | `pip-audit` (`commerce`, `mcp`, `genie`) | `0` vulns | `0` | `0` | `0` | **PASS** | `security_report.md` |
 | Live LLM Official 40-Intent / Intent #40 / Journey D | `0` *(G4.2)* | `0` | `0` | `3` | **BLOCKED** | `live_llm_report.md` |
@@ -49,16 +51,17 @@ Twiggy Genie passes **every deterministic functional, architectural, guardrail, 
 
 ## 4. Security Findings by Severity
 
-- **Critical:** `0`
-- **High:** `0`
-- **Medium:** `0` confirmed app-code vulnerabilities. Open external checks: independent staging pentest (`NOT EXECUTED`) and fresh Trivy OS image scan on release digests.
-- **Low / Informational:** `web/test-results/.last-run.json` tracked due to missing `.gitignore` entry; `HSTS` deferred to TLS production ingress; `OPEN_METEO` non-commercial license (`WEATHER_ENABLED=false` unless licensed); `CSP` `connect-src` localhost allowances for local/QA parity; `pip 25.0.1 -> 26.3.1` upgrade notice.
+- **Critical (`6` — `qa-web` image):** Real installed `nginx 1.28.2-r1` CVEs (`CVE-2026-113425`, `CVE-2026-121810`, `CVE-2026-123007`, `CVE-2026-123633`, `CVE-2026-42945`, `CVE-2026-97205`), all fixed in `1.28.3-r1`/`1.28.3-r8`.
+- **High (`13` — `qa-web` image; `0` real backend/app High):** All `13` in installed `nginx 1.28.2-r1` (fixed in `<= 1.28.3-r8`). Backend `setuptools 70.3.0` (`CVE-2025-47273`) proven stale base-image SBOM false positive (runtime `84.2.1` in all 3 Python containers).
+- **Medium (`13` — `qa-web` image):** All `13` in installed `nginx 1.28.2-r1` (fixed in `<= 1.28.3-r10`). External check pending: independent staging pentest (`NOT EXECUTED`).
+- **Low / Informational:** `1` Low `nginx 1.28.2-r1` CVE (`CVE-2026-28753`); `HSTS` deferred to TLS production ingress; `OPEN_METEO` non-commercial license (`WEATHER_ENABLED=false` unless licensed); `CSP` `connect-src` localhost allowances for local/QA parity; `web/test-results/.last-run.json` index untrack pending owner commit (`.gitignore` updated in G4.2.1).
 
 ## 5. Minor Defect & Cosmetic Register
 
-- **`DEF-G4.1-01` (Nginx duplicate `Content-Type` on `/healthz`):** **FIXED & VERIFIED** (single `Content-Type: text/plain` confirmed live).
-- **`DEF-G4.1-02` (Sonner toast overlap with `56px` header):** **FIXED (visual confirmation)**; add short settle wait in `g4_2_validation.spec.ts` before measuring `boundingBox()`.
-- **Cosmetic (Low, non-blocking):** `genie_mobile_390x844.png` shows minor bottom clipping of the wrapped 2-line composer placeholder inside `390px` width.
+- **`DEF-G4.1-01` (Nginx duplicate `Content-Type` on `/healthz`):** **FIXED & VERIFIED**.
+- **`DEF-G4.1-02` (Sonner toast overlap on desktop & mobile `<AppHeader>`):** **FIXED & VERIFIED** in G4.2.1 (`offset={{ top: 72 }}`, `mobileOffset={{ top: 128 }}`; `16/16` Playwright PASS).
+- **Mobile composer placeholder clipping (`390×844`):** **FIXED & VERIFIED** in G4.2.1 (`clientHeight=62, scrollHeight=62`).
+- **Logout `401` refetch race:** **FIXED & VERIFIED** in G4.2.1 (`enabled: Boolean(user)` + `qc.cancelQueries()`; `0` `401`s on logout).
 
 ## 6. Architecture & Contract Preservation
 
@@ -111,7 +114,7 @@ Twiggy Genie passes **every deterministic functional, architectural, guardrail, 
 
 ## 13. Formal Go / No-Go Verdict
 
-**Verdict: `CONDITIONALLY READY`**
+**Verdict: `NOT READY`** *(current unpatched `qa-web` image digest `sha256:fb5441016262...` carries `6 CRITICAL` + `13 HIGH` real `nginx 1.28.2-r1` CVEs)*
 
-- **Controlled staging deployment for final live-LLM / pentest / voice validation:** **GO** (once staging infrastructure & LLM quota are approved).
-- **Unattended public production launch:** **NO-GO** until Conditions 1–7 above are closed and signed off.
+- **Production deployment of current image digests:** **NO-GO** until `web` is rebuilt with `--pull --no-cache` (`nginx >= 1.28.3-r10`), re-scanned clean with Trivy, and Conditions 1–7 above are closed.
+- **Reclassification path:** Once the `web` image refresh passes Trivy (`0 CRITICAL`, `0 HIGH`), status returns to **`CONDITIONALLY READY`** for approved staging validation (live LLM Intent #40/Journey D, physical voice, Cursor desktop, and authorized staging pentest).

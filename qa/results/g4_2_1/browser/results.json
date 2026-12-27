@@ -1,16 +1,10 @@
 {
-  "executed_at": "2026-12-27T06:59:16.972Z",
-  "email": "g421-e2e-1798354732529@example.com",
+  "executed_at": "2026-12-27T07:03:04.292Z",
+  "email": "g421-e2e-1798354962440@example.com",
   "total": 16,
-  "passed": 14,
-  "failed": 2,
+  "passed": 16,
+  "failed": 0,
   "expected_console_events": [
-    {
-      "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
-      "url": "http://127.0.0.1:8200/api/cart",
-      "expected": true,
-      "reason": "intentional unauthenticated/post-logout session check"
-    },
     {
       "text": "Failed to load resource: the server responded with a status of 409 (Conflict)",
       "url": "http://127.0.0.1:5175/api/checkout/place-order",
@@ -19,24 +13,6 @@
     }
   ],
   "http_error_responses": [
-    {
-      "url": "http://127.0.0.1:8200/api/cart",
-      "status": 401,
-      "method": "GET",
-      "expected": true
-    },
-    {
-      "url": "http://127.0.0.1:8202/api/genie/suggestions?limit=4",
-      "status": 401,
-      "method": "GET",
-      "expected": false
-    },
-    {
-      "url": "http://127.0.0.1:8202/api/genie/conversations",
-      "status": 401,
-      "method": "GET",
-      "expected": false
-    },
     {
       "url": "http://127.0.0.1:5175/api/checkout/place-order",
       "status": 409,
@@ -53,7 +29,7 @@
     {
       "step": "sonner_toast_desktop_clears_header",
       "status": "PASS",
-      "detail": "toastTop=68.00, headerBottom=56.00, overlappingControls=none"
+      "detail": "toastTop=72.00, headerBottom=56.00, overlappingControls=none"
     },
     {
       "step": "viewport_1280x720",
@@ -82,8 +58,8 @@
     },
     {
       "step": "sonner_toast_mobile_clears_header",
-      "status": "FAIL",
-      "detail": "toastTop=68.00, headerBottom=120.50, overlappingControls=Genie,Restaurants,Groups,Orders,Profile,Settings"
+      "status": "PASS",
+      "detail": "toastTop=128.00, headerBottom=120.50, overlappingControls=none"
     },
     {
       "step": "login_and_profile_persist",
@@ -98,7 +74,7 @@
     {
       "step": "cart_checkout_replay_and_nginx_sse_proxy",
       "status": "PASS",
-      "detail": "{\"addStatus\":201,\"orderId\":\"a76285b7-25db-426c-a601-dc610735c8e0\",\"replayStatus\":409,\"proxySseStatus\":200,\"hasPlaced\":true}"
+      "detail": "{\"addStatus\":201,\"orderId\":\"d5955e63-2f85-4cd2-8ef4-bb88524ccc64\",\"replayStatus\":409,\"proxySseStatus\":200,\"hasPlaced\":true}"
     },
     {
       "step": "order_detail_live_sse_reconnect_terminal",
@@ -122,8 +98,8 @@
     },
     {
       "step": "zero_console_errors",
-      "status": "FAIL",
-      "detail": "{\"unexpectedConsole\":[{\"text\":\"Failed to load resource: the server responded with a status of 401 (Unauthorized)\",\"url\":\"http://127.0.0.1:8202/api/genie/suggestions?limit=4\",\"expected\":false},{\"text\":\"Failed to load resource: the server responded with a status of 401 (Unauthorized)\",\"url\":\"http://127.0.0.1:8202/api/genie/conversations\",\"expected\":false}],\"unexpectedHttp\":[{\"url\":\"http://127.0.0.1:8202/api/genie/suggestions?limit=4\",\"status\":401,\"method\":\"GET\",\"expected\":false},{\"url\":\"http://127.0.0.1:8202/api/genie/conversations\",\"status\":401,\"method\":\"GET\",\"expected\":false}]}"
+      "status": "PASS",
+      "detail": "expected_http_console=1, unexpected=0"
     }
   ]
 }
