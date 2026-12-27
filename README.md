@@ -487,4 +487,6 @@ Before deploying independently, the owner must:
 
 ## License
 
-All rights reserved. No public open-source `LICENSE` file is currently included in this repository. Add your chosen license before external redistribution. Dataset files (`twiggy_genie_v1`) are excluded from version control and remain subject to their source distribution terms.
+**License:** Not specified. All rights reserved unless otherwise stated by the project owner.
+
+Dataset files (`twiggy_genie_v1`) are excluded from version control and remain subject to their source distribution terms.

@@ -6,7 +6,8 @@
 - `[ ]` Review uncommitted closure changes (`git status -s` / `git diff`).
 - `[ ]` Untrack generated Playwright artifact: `git rm --cached web/test-results/.last-run.json`.
 - `[ ]` Commit and tag release candidate (`main` currently at `d9db22f`).
-- `[ ]` Optional: add a root `LICENSE` file if distributing externally, and add an ESLint script to `web/package.json`.
+- `[ ]` **Owner decision (not a code defect):** Decide the repository licensing model separately (no `LICENSE` file has been created or selected).
+- `[ ]` Optional: add an ESLint script to `web/package.json`.
 
 ## 2. Cloud Infrastructure & Network Security
 - `[ ]` Provision managed PostgreSQL `18.6` (e.g., Neon with `?sslmode=require`, PITR enabled, strong non-default password).

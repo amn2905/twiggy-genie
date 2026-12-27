@@ -25,7 +25,7 @@
 | **Docker** | **PASS** | All 3 backend Dockerfiles support `UVICORN_WORKERS` (`exec uvicorn ...`), rebuilt & Trivy-scanned (`fbd44735`, `9318d96c`, `dc26586d`); `qa-web` unchanged (`ab3035c1`, `0C/0H/0M/0L/0U`); `0` OS CVEs, `0` secrets; `CapDrop=[ALL]`, non-root | Rebuild `web` w/ prod `VITE_*` URLs, push & re-scan digests |
 | **Security** | **PASS** *(pentest `NOT EXECUTED`)* | `DIFF_SECRET_HITS=0`, `npm audit=0`, `pip-audit=0` (G4.2 baseline), `0` Alpine OS CVEs, `3` non-affected `pip 26.3.1` `_vendor/vendor.txt` metadata entries (`setuptools 70.3.0` vs runtime `84.2.1`) | Authorized staging pentest + CSP `connect-src` tightening |
 | **Performance** | **PASS** | `restaurants_c50`: **`6.35 rps` / `100` TO / `10` ERR** → **`156.17 rps` / `p50 300.72ms` / `0` TO / `0` ERR** (`1`w; final `fbd44735`: `149.81 rps`, `200×200`) & **`221.63 rps` / `p50 208.40ms` / `0` TO** (`2`w, `pool 10+10`); `healthz` `2197.39 rps`; `G3-12` Pub/Sub `6.06 ms` | Run staging load test matching target peak traffic |
-| **Documentation** | **PASS** | Commercial `README.md` updated cleanly for worker/pool vars; 4 new operational guides created (`OWNER_DEPLOYMENT_CHECKLIST.md`, `MIGRATION_EXECUTION_RUNBOOK.md`, `PERFORMANCE_CONFIGURATION_GUIDE.md`, this report) | Optional: root `LICENSE` file |
+| **Documentation** | **PASS** | Commercial `README.md` updated cleanly for worker/pool vars and neutral license notice; 4 new operational guides created (`OWNER_DEPLOYMENT_CHECKLIST.md`, `MIGRATION_EXECUTION_RUNBOOK.md`, `PERFORMANCE_CONFIGURATION_GUIDE.md`, this report) | Owner decision: licensing model / `LICENSE` file (not a code defect) |
 | **Owner deployment readiness** | **`CONDITIONALLY READY`** | Code, DB rehearsal, perf remediation, containers & runbooks verified; external & infra gates remain open | Execute Checklist E below |
 
 ## A. Verified Complete
@@ -42,7 +42,7 @@
 6. **Tests added:** `commerce-api/tests/test_performance_guards.py` (`4/4 PASS`).
 
 ## C. Outstanding Code-Level Blockers
-- **None.** (`0` Critical/High unresolved code, container OS, or performance defects. Minor non-blocking hygiene notes: `web/package.json` lacks an ESLint script; root `LICENSE` file absent; `auth.test.tsx:30` test title is outdated vs its assertions; `g4_2_validation.spec.ts` hardcodes output path `qa/results/g4_2_1/browser/`; `web/test-results/.last-run.json` remains tracked in Git index; `genie-agent/app/api/chat.py` holds its `genie` DB session across LLM SSE turns — documented in `PERFORMANCE_CONFIGURATION_GUIDE.md`.)
+- **None.** (`0` Critical/High unresolved code, container OS, or performance defects. Minor non-blocking items: `web/package.json` lacks an ESLint script; `auth.test.tsx:30` test title is outdated vs its assertions; `g4_2_validation.spec.ts` hardcodes output path `qa/results/g4_2_1/browser/`; `web/test-results/.last-run.json` remains tracked in Git index; `genie-agent/app/api/chat.py` holds its `genie` DB session across LLM SSE turns — documented in `PERFORMANCE_CONFIGURATION_GUIDE.md`. Note: the missing `LICENSE` file is an **owner decision**, not a code defect.)
 
 ## D. External Validation Status
 1. **Live LLM (`test_llm_live.py`, Intent #40, Journey D EN/Hinglish):** **`BLOCKED`** — Gemini HTTP `429` confirmed live (`task-4178`, failed closed cleanly).
