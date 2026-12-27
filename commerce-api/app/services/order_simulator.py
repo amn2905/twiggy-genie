@@ -20,6 +20,11 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import Settings
 from app.models.order import Order, OrderStatusHistory
+from app.services.order_events import (
+    order_event_broker,
+    record_order_event_in_tx,
+    serialize_order_event,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -61,6 +66,7 @@ def advance_due_orders(
     """Advance at most `batch_limit` eligible orders by one lifecycle step atomically."""
     current_time = now or datetime.now(timezone.utc)
     transitions: list[TransitionRecord] = []
+    event_payloads: list[dict] = []
 
     active_statuses = tuple(NEXT_STATUS_MAP.keys())
     stmt = (
@@ -87,16 +93,26 @@ def advance_due_orders(
         order.status = new_status
         order.status_updated_at = current_time
 
-        session.add(
-            OrderStatusHistory(
-                order_id=order.id,
-                previous_status=previous_status,
-                new_status=new_status,
-                actor="simulator",
-                changed_at=current_time,
-                description=description,
-            )
+        history = OrderStatusHistory(
+            order_id=order.id,
+            previous_status=previous_status,
+            new_status=new_status,
+            actor="simulator",
+            changed_at=current_time,
+            description=description,
         )
+        session.add(history)
+        session.flush()
+        event = record_order_event_in_tx(
+            session,
+            order=order,
+            history=history,
+            previous_status=previous_status,
+            new_status=new_status,
+            actor="simulator",
+            occurred_at=current_time,
+        )
+        event_payloads.append(serialize_order_event(event))
         transitions.append(
             TransitionRecord(
                 order_id=str(order.id),
@@ -108,6 +124,14 @@ def advance_due_orders(
 
     if transitions:
         session.commit()
+        for payload in event_payloads:
+            try:
+                order_event_broker.publish_after_commit(payload)
+            except Exception as exc:
+                logger.warning(
+                    "order_event_publish_failed",
+                    extra={"extra_fields": {"error_type": type(exc).__name__}},
+                )
         delivered_user_ids = {
             order.user_id for order in orders if order.status == "DELIVERED"
         }

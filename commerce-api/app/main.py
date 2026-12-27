@@ -28,6 +28,7 @@ from app.core.errors import register_exception_handlers
 from app.core.logging import configure_logging
 from app.core.middleware import RequestContextMiddleware
 from app.database.session import get_session_factory
+from app.services.order_events import order_event_broker
 from app.services.order_simulator import run_simulator_loop
 
 
@@ -36,6 +37,9 @@ async def lifespan(_app: FastAPI):
     settings = get_settings()
     stop_event = asyncio.Event()
     sim_task: asyncio.Task[None] | None = None
+
+    order_event_broker.configure_redis(settings.redis_url)
+    await order_event_broker.start_redis_listener()
 
     if settings.order_sim_enabled:
         sim_task = asyncio.create_task(
@@ -50,6 +54,7 @@ async def lifespan(_app: FastAPI):
                 await asyncio.wait_for(sim_task, timeout=5.0)
             except (asyncio.TimeoutError, asyncio.CancelledError):
                 sim_task.cancel()
+        await order_event_broker.stop_redis_listener()
 
 
 def create_app() -> FastAPI:
@@ -82,7 +87,9 @@ def create_app() -> FastAPI:
             "X-Request-ID",
             "X-CSRF-Token",
             "X-Group-Member-Token",
+            "Last-Event-ID",
         ],
+        expose_headers=["X-Request-ID"],
     )
 
     register_exception_handlers(app)

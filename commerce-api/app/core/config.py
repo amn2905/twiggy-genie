@@ -132,6 +132,23 @@ class Settings(BaseSettings):
         default=30, alias="ORDER_SIM_OUT_FOR_DELIVERY_TO_DELIVERED_SECONDS", ge=0, le=3600
     )
 
+    # Live order tracking SSE (durable PostgreSQL event log + Redis Pub/Sub live fan-out)
+    order_sse_heartbeat_seconds: float = Field(
+        default=10.0, alias="ORDER_SSE_HEARTBEAT_SECONDS", gt=0.5, le=60.0
+    )
+    order_sse_max_seconds: int = Field(
+        default=300, alias="ORDER_SSE_MAX_SECONDS", ge=10, le=3600
+    )
+    order_sse_max_conns_per_user: int = Field(
+        default=10, alias="ORDER_SSE_MAX_CONNS_PER_USER", ge=1, le=50
+    )
+    order_event_retention_days: int = Field(
+        default=30, alias="ORDER_EVENT_RETENTION_DAYS", ge=1, le=365
+    )
+    order_event_max_per_order: int = Field(
+        default=50, alias="ORDER_EVENT_MAX_PER_ORDER", ge=5, le=500
+    )
+
     @field_validator("database_url")
     @classmethod
     def _normalize_db_url(cls, value: str) -> str:

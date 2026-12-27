@@ -26,6 +26,11 @@ from app.models.group import (
     GroupOrderMember,
 )
 from app.models.order import Order, OrderConfirmation, OrderItem, OrderStatusHistory
+from app.services.order_events import (
+    order_event_broker,
+    record_order_event_in_tx,
+    serialize_order_event,
+)
 from app.models.user import User, UserProfile
 from app.schemas.checkout import ApprovalResponse, OrderPreviewResponse, PreviewItemSummary, ValidationSummary
 from app.schemas.group import (
@@ -1285,16 +1290,27 @@ def confirm_group_checkout(
                 total_price=dish.price * it.quantity,
             )
         )
-    session.add(
-        OrderStatusHistory(
-            order_id=order.id,
-            previous_status=None,
-            new_status="PLACED",
-            actor="user",
-            changed_at=now,
-            description=f"Consolidated group order placed for '{group.title}' ({len(triples)} line item(s)).",
-        )
+    history = OrderStatusHistory(
+        order_id=order.id,
+        previous_status=None,
+        new_status="PLACED",
+        actor="user",
+        changed_at=now,
+        description=f"Consolidated group order placed for '{group.title}' ({len(triples)} line item(s)).",
     )
+    session.add(history)
+    session.flush()
+    event = record_order_event_in_tx(
+        session,
+        order=order,
+        history=history,
+        previous_status=None,
+        new_status="PLACED",
+        actor="user",
+        message="Your group order has been placed.",
+        occurred_at=now,
+    )
+    event_payload = serialize_order_event(event)
 
     conf.status = "consumed"
     conf.consumed_at = now
@@ -1307,6 +1323,8 @@ def confirm_group_checkout(
     except IntegrityError as exc:
         session.rollback()
         raise AppError("This group order has already been placed.", code="GROUP_ALREADY_PLACED", status_code=409) from exc
+
+    order_event_broker.publish_after_commit(event_payload)
 
     return session.execute(
         select(Order)

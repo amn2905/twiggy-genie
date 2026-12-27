@@ -8,6 +8,8 @@ import {
   Info,
   Loader2,
   MapPin,
+  Radio,
+  WifiOff,
   XCircle,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -28,9 +30,14 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CANCELLABLE_ORDER_STATUSES, ordersApi } from "@/lib/api/orders";
 import { ApiClientError } from "@/lib/api/client";
+import {
+  useOrderLiveTracking,
+  type OrderStreamEvent,
+  type OrderStreamState,
+} from "@/lib/sse/orderStream";
 import { cn, formatDateTime, formatInr } from "@/lib/utils";
 import { orderStatusLabel, orderStatusVariant } from "./OrdersPage";
-import type { OrderStatus } from "@/types/api";
+import type { OrderDetailResponse, OrderStatus } from "@/types/api";
 
 const LIFECYCLE_STEPS: OrderStatus[] = [
   "PLACED",
@@ -39,6 +46,23 @@ const LIFECYCLE_STEPS: OrderStatus[] = [
   "OUT_FOR_DELIVERY",
   "DELIVERED",
 ];
+
+function connectionBadgeMeta(state: OrderStreamState, attempt: number): {
+  label: string;
+  variant: "success" | "warning" | "neutral";
+  showPulse?: boolean;
+} {
+  if (state === "live") return { label: "Live", variant: "success", showPulse: true };
+  if (state === "reconnecting") {
+    return {
+      label: attempt > 0 ? `Reconnecting (${attempt})` : "Reconnecting",
+      variant: "warning",
+    };
+  }
+  if (state === "fallback") return { label: "REST fallback", variant: "warning" };
+  if (state === "completed") return { label: "Completed", variant: "neutral" };
+  return { label: "Connecting", variant: "neutral" };
+}
 
 export function OrderDetailPage() {
   const { orderId = "" } = useParams();
@@ -50,10 +74,49 @@ export function OrderDetailPage() {
     queryKey: ["order", orderId],
     queryFn: () => ordersApi.getById(orderId),
     enabled: Boolean(orderId),
-    refetchInterval: (q) => {
-      const st = q.state.data?.status;
-      if (!st || st === "DELIVERED" || st === "CANCELLED") return false;
-      return 5_000;
+  });
+
+  const handleLiveEvent = (evt: OrderStreamEvent) => {
+    qc.setQueryData<OrderDetailResponse>(["order", orderId], (prev) => {
+      if (!prev) return prev;
+      const alreadyLogged = prev.status_history.some(
+        (h) =>
+          h.id === evt.event_id ||
+          (h.new_status === evt.status && h.changed_at === evt.occurred_at),
+      );
+      const nextHistory = alreadyLogged
+        ? prev.status_history
+        : [
+            ...prev.status_history,
+            {
+              id: evt.event_id,
+              previous_status: evt.previous_status,
+              new_status: evt.status,
+              actor: evt.actor,
+              description: evt.message,
+              changed_at: evt.occurred_at,
+            },
+          ];
+      return {
+        ...prev,
+        status: evt.status,
+        status_updated_at: evt.occurred_at,
+        eta_minutes: evt.eta_minutes ?? prev.eta_minutes,
+        status_history: nextHistory,
+      };
+    });
+    void qc.invalidateQueries({ queryKey: ["orders"] });
+    if (evt.is_terminal) {
+      void qc.invalidateQueries({ queryKey: ["order", orderId] });
+    }
+  };
+
+  const tracking = useOrderLiveTracking(orderId, query.data?.status, {
+    enabled: Boolean(orderId && query.data),
+    onEvent: handleLiveEvent,
+    onReconcile: (fresh) => {
+      qc.setQueryData(["order", orderId], fresh);
+      void qc.invalidateQueries({ queryKey: ["orders"] });
     },
   });
 
@@ -72,8 +135,10 @@ export function OrderDetailPage() {
   });
 
   const order = query.data;
-  const activeStepIdx = order ? LIFECYCLE_STEPS.indexOf(order.status) : -1;
-  const canCancel = order ? CANCELLABLE_ORDER_STATUSES.has(order.status) : false;
+  const displayStatus = tracking.status ?? order?.status;
+  const activeStepIdx = displayStatus ? LIFECYCLE_STEPS.indexOf(displayStatus) : -1;
+  const canCancel = displayStatus ? CANCELLABLE_ORDER_STATUSES.has(displayStatus) : false;
+  const connBadge = connectionBadgeMeta(tracking.connectionState, tracking.reconnectAttempt);
 
   return (
     <div className="min-h-screen bg-cream">
@@ -106,14 +171,39 @@ export function OrderDetailPage() {
                       <h1 className="text-2xl font-bold tracking-tight text-ink">
                         {order.order_number}
                       </h1>
-                      <Badge variant={orderStatusVariant(order.status)}>
-                        {orderStatusLabel(order.status)}
+                      <Badge variant={orderStatusVariant(displayStatus ?? order.status)}>
+                        {orderStatusLabel(displayStatus ?? order.status)}
+                      </Badge>
+                      <Badge
+                        variant={connBadge.variant}
+                        className="inline-flex items-center gap-1.5"
+                        data-testid="order-stream-state"
+                      >
+                        {tracking.connectionState === "fallback" ? (
+                          <WifiOff className="h-3 w-3" />
+                        ) : tracking.connectionState === "live" ? (
+                          <Radio className="h-3 w-3 animate-pulse" />
+                        ) : null}
+                        {connBadge.label}
                       </Badge>
                     </div>
                     <p className="text-sm font-medium text-ink">{order.restaurant_name}</p>
                     <p className="text-xs text-ink-muted">
                       Placed {formatDateTime(order.created_at)}
+                      {tracking.lastUpdatedAt
+                        ? ` · Updated ${formatDateTime(tracking.lastUpdatedAt)}`
+                        : ""}
+                      {tracking.liveEvent?.eta_minutes != null
+                        ? ` · ETA ~${tracking.liveEvent.eta_minutes} min`
+                        : order.eta_minutes != null
+                          ? ` · ETA ~${order.eta_minutes} min`
+                          : ""}
                     </p>
+                    {tracking.liveEvent?.message ? (
+                      <p className="text-xs font-medium text-ink-muted" data-testid="order-live-message">
+                        {tracking.liveEvent.message}
+                      </p>
+                    ) : null}
                   </div>
 
                   {canCancel ? (
@@ -125,7 +215,7 @@ export function OrderDetailPage() {
                 </div>
 
                 {/* Lifecycle stepper */}
-                {order.status === "CANCELLED" ? (
+                {displayStatus === "CANCELLED" ? (
                   <div className="flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-danger">
                     <XCircle className="h-5 w-5 shrink-0 mt-0.5" />
                     <div>
@@ -182,7 +272,14 @@ export function OrderDetailPage() {
                 <div className="flex flex-wrap items-center gap-2 rounded-xl bg-cream/70 px-3.5 py-2.5 text-xs text-ink-muted">
                   <Info className="h-4 w-4 shrink-0 text-brand-500" />
                   <span>
-                    Status refreshes automatically every 5 seconds while active. Live GPS map tracking is not provided because no courier GPS telemetry exists.
+                    {tracking.connectionState === "live"
+                      ? "Receiving real-time order status updates over an authenticated SSE stream with automatic reconnection."
+                      : tracking.connectionState === "fallback"
+                        ? "Live stream unavailable — temporarily checking order status over REST every 10 seconds."
+                        : tracking.connectionState === "completed"
+                          ? "This order has reached its final status."
+                          : "Connecting to live order updates. "}
+                    Live GPS map tracking is not provided because no courier GPS telemetry exists.
                   </span>
                 </div>
               </CardContent>

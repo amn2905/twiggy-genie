@@ -10,6 +10,11 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.core.errors import AppError
 from app.models.order import Order, OrderStatusHistory
+from app.services.order_events import (
+    order_event_broker,
+    record_order_event_in_tx,
+    serialize_order_event,
+)
 from app.schemas.order import (
     OrderDetailResponse,
     OrderItemResponse,
@@ -128,15 +133,27 @@ def cancel_user_order(
     order.cancelled_at = now
     order.cancellation_reason = cleaned_reason
 
-    session.add(
-        OrderStatusHistory(
-            order_id=order.id,
-            previous_status=previous,
-            new_status="CANCELLED",
-            actor="user",
-            changed_at=now,
-            description=cleaned_reason,
-        )
+    history = OrderStatusHistory(
+        order_id=order.id,
+        previous_status=previous,
+        new_status="CANCELLED",
+        actor="user",
+        changed_at=now,
+        description=cleaned_reason,
     )
+    session.add(history)
+    session.flush()
+    event = record_order_event_in_tx(
+        session,
+        order=order,
+        history=history,
+        previous_status=previous,
+        new_status="CANCELLED",
+        actor="user",
+        message="Your order has been cancelled.",
+        occurred_at=now,
+    )
+    event_payload = serialize_order_event(event)
     session.commit()
+    order_event_broker.publish_after_commit(event_payload)
     return get_user_order(session, user_id, order_id)

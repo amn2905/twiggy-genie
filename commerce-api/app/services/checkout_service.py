@@ -15,6 +15,11 @@ from app.core.security import generate_confirmation_id, sha256_hex
 from app.models.cart import Cart, CartItem
 from app.models.catalog import Dish, Restaurant
 from app.models.order import Order, OrderConfirmation, OrderItem, OrderStatusHistory
+from app.services.order_events import (
+    order_event_broker,
+    record_order_event_in_tx,
+    serialize_order_event,
+)
 from app.models.user import User, UserProfile
 from app.schemas.checkout import (
     ApprovalResponse,
@@ -592,16 +597,27 @@ def place_order(
             )
         )
 
-    session.add(
-        OrderStatusHistory(
-            order_id=order.id,
-            previous_status=None,
-            new_status="PLACED",
-            actor="user",
-            changed_at=now,
-            description="Order placed after confirmation and server-side guardrail verification.",
-        )
+    history = OrderStatusHistory(
+        order_id=order.id,
+        previous_status=None,
+        new_status="PLACED",
+        actor="user",
+        changed_at=now,
+        description="Order placed after confirmation and server-side guardrail verification.",
     )
+    session.add(history)
+    session.flush()
+    event = record_order_event_in_tx(
+        session,
+        order=order,
+        history=history,
+        previous_status=None,
+        new_status="PLACED",
+        actor="user",
+        message="Your order has been placed.",
+        occurred_at=now,
+    )
+    event_payload = serialize_order_event(event)
 
     confirmation.status = "consumed"
     confirmation.consumed_at = now
@@ -616,6 +632,8 @@ def place_order(
             code="CONFIRMATION_ALREADY_USED",
             status_code=409,
         ) from exc
+
+    order_event_broker.publish_after_commit(event_payload)
 
     return session.execute(
         select(Order)

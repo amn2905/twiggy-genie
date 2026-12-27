@@ -23,6 +23,8 @@ erDiagram
     orders ||--o{ order_items : "snapshots"
     dishes ||--o{ order_items : "origin"
     orders ||--o{ order_status_history : "tracks"
+    orders ||--o{ order_events : "publishes (SSE log)"
+    order_status_history ||--o| order_events : "1:1 dedup"
 ```
 
 ## 2. Core Tables (10 Required + 1 Security Token Table)
@@ -244,6 +246,24 @@ CHECK invariants:
 | `actor` | `VARCHAR(24)` | NOT NULL, CHECK (`actor IN ('user','system','simulator')`) | Who triggered transition |
 | `changed_at` | `TIMESTAMPTZ` | NOT NULL | UTC |
 | `description` | `TEXT` | NULL | Optional human-readable event detail |
+
+### 2.12 `order_events` (`0005_order_events`)
+Durable monotonic event log backing authenticated SSE live order tracking (`GET /api/orders/{order_id}/events`) and `Last-Event-ID` replay. See [ORDER_TRACKING.md](ORDER_TRACKING.md).
+
+| Column | Type | Constraints | Notes |
+| --- | --- | --- | --- |
+| `sequence` | `BIGSERIAL` | PK | Monotonic ordering key (`evt_ord_<sequence>`) |
+| `event_id` | `VARCHAR(64)` | UNIQUE, NOT NULL | Customer-facing SSE `id:` cursor |
+| `order_id` | `UUID` | FK → `orders.id` (`CASCADE`), NOT NULL | Indexed `(order_id, sequence)` |
+| `user_id` | `UUID` | FK → `users.id` (`CASCADE`), NOT NULL | Indexed `(user_id, sequence)` |
+| `history_id` | `UUID` | UNIQUE, NULL, FK → `order_status_history.id` (`SET NULL`) | Prevents duplicate events for the same transition |
+| `event_type` | `VARCHAR(40)` | NOT NULL, CHECK (`IN ('order.status_changed','order.cancelled')`) | Matches SSE `event:` header |
+| `previous_status` | `VARCHAR(24)` | NULL, CHECK (same allowed statuses or NULL) | Transition source |
+| `status` | `VARCHAR(24)` | NOT NULL, CHECK (allowed statuses) | Transition target |
+| `actor` | `VARCHAR(24)` | NOT NULL, CHECK (`IN ('user','system','simulator')`) | Non-sensitive actor |
+| `message` | `TEXT` | NOT NULL | Sanitized customer-facing message |
+| `eta_minutes` | `INTEGER` | NULL | Optional ETA snapshot |
+| `occurred_at` | `TIMESTAMPTZ` | NOT NULL | Indexed for 30-day retention pruning |
 
 ## 3. Idempotent Seeding Strategy (`restaurants` + `dishes`)
 

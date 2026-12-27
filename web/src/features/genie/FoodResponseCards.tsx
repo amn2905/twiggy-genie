@@ -6,15 +6,21 @@ import {
   Flame,
   Minus,
   Plus,
+  Radio,
   RefreshCw,
   ShoppingBag,
   Sparkles,
   Star,
   Trash2,
   UtensilsCrossed,
+  XCircle,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  isTerminalOrderStatus,
+  useOrderLiveTracking,
+} from "@/lib/sse/orderStream";
 import type {
   StructuredCart,
   StructuredDish,
@@ -22,7 +28,7 @@ import type {
   StructuredResponseData,
   StructuredRestaurant,
 } from "@/types/api";
-import { formatInr } from "@/lib/utils";
+import { formatDateTime, formatInr } from "@/lib/utils";
 
 function spiceText(level?: number | null): string | null {
   if (level === null || level === undefined) return null;
@@ -433,7 +439,7 @@ function CartSummaryView({
   );
 }
 
-function OrderStatusCard({
+export function OrderStatusCard({
   order,
   onRefresh,
   disabled,
@@ -442,12 +448,39 @@ function OrderStatusCard({
   onRefresh: () => void;
   disabled: boolean;
 }) {
-  const statusText = (order.status || "PLACED").replace(/_/g, " ");
+  const initialStatus = order.status || "PLACED";
+  const shouldStream = Boolean(order.order_id) && !isTerminalOrderStatus(initialStatus);
+  const tracking = useOrderLiveTracking(order.order_id, initialStatus, {
+    enabled: shouldStream,
+  });
+
+  const currentStatus = (tracking.status || initialStatus).toUpperCase();
+  const statusText = currentStatus.replace(/_/g, " ");
+  const isCancelled = currentStatus === "CANCELLED";
+  const etaMinutes = tracking.liveEvent?.eta_minutes ?? order.eta_minutes;
+  const connLabel =
+    tracking.connectionState === "live"
+      ? "Live"
+      : tracking.connectionState === "reconnecting"
+        ? "Reconnecting"
+        : tracking.connectionState === "fallback"
+          ? "REST fallback"
+          : tracking.connectionState === "completed"
+            ? "Completed"
+            : "Connecting";
+
   return (
-    <div className="mt-2.5 rounded-2xl border border-line bg-surface p-4 shadow-soft space-y-3">
+    <div
+      className="mt-2.5 rounded-2xl border border-line bg-surface p-4 shadow-soft space-y-3"
+      data-testid="chat-order-status-card"
+    >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="flex items-center gap-2">
-          <CheckCircle2 className="h-4 w-4 text-success" />
+          {isCancelled ? (
+            <XCircle className="h-4 w-4 text-danger" />
+          ) : (
+            <CheckCircle2 className="h-4 w-4 text-success" />
+          )}
           <div>
             <h4 className="text-sm font-bold text-ink">
               {order.restaurant_name || "Order update"}
@@ -457,17 +490,45 @@ function OrderStatusCard({
             ) : null}
           </div>
         </div>
-        <Badge variant="success" className="capitalize">
-          {statusText.toLowerCase()}
-        </Badge>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Badge variant={isCancelled ? "danger" : "success"} className="capitalize">
+            {statusText.toLowerCase()}
+          </Badge>
+          {order.order_id ? (
+            <Badge
+              variant={
+                tracking.connectionState === "live"
+                  ? "success"
+                  : tracking.connectionState === "fallback" || tracking.connectionState === "reconnecting"
+                    ? "warning"
+                    : "neutral"
+              }
+              className="inline-flex items-center gap-1 text-[10px]"
+              data-testid="chat-order-stream-badge"
+            >
+              {tracking.connectionState === "live" ? (
+                <Radio className="h-2.5 w-2.5 animate-pulse" />
+              ) : null}
+              {connLabel}
+            </Badge>
+          ) : null}
+        </div>
       </div>
+      {tracking.liveEvent?.message ? (
+        <p className="text-xs font-medium text-ink-muted" data-testid="chat-order-live-message">
+          {tracking.liveEvent.message}
+        </p>
+      ) : null}
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-muted">
         {order.total_inr != null ? (
           <span>
             Total: <strong className="text-ink">{formatInr(order.total_inr)}</strong>
           </span>
         ) : null}
-        {order.eta_minutes != null ? <span>ETA: ~{order.eta_minutes} min</span> : null}
+        {etaMinutes != null ? <span>ETA: ~{etaMinutes} min</span> : null}
+        {tracking.lastUpdatedAt ? (
+          <span>Updated: {formatDateTime(tracking.lastUpdatedAt)}</span>
+        ) : null}
       </div>
       <div className="flex flex-wrap gap-2">
         {order.order_id ? (
