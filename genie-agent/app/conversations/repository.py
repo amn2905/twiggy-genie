@@ -26,13 +26,24 @@ def _utc_now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def release_idle_transaction(session: Session) -> None:
+    """End a clean read-only transaction so its DBAPI connection returns to the pool.
+
+    Commits instead of rolling back so `expire_on_commit=False` preserves loaded ORM
+    attributes without extra SELECTs or DetachedInstanceError during long LLM/MCP awaits.
+    """
+    if session.in_transaction() and not (session.new or session.dirty or session.deleted):
+        session.commit()
+
+
 def create_conversation(
     session: Session, *, user_id: uuid.UUID, title: str = "New Order Chat"
 ) -> Conversation:
     conv = Conversation(user_id=user_id, title=title[:160], status="active", state="IDLE", context_json={})
     session.add(conv)
-    session.commit()
+    session.flush()
     session.refresh(conv)
+    session.commit()
     return conv
 
 
@@ -68,8 +79,9 @@ def list_user_conversations(
 def rename_conversation(session: Session, conv: Conversation, title: str) -> Conversation:
     conv.title = title.strip()[:160]
     conv.updated_at = _utc_now()
-    session.commit()
+    session.flush()
     session.refresh(conv)
+    session.commit()
     return conv
 
 
@@ -108,8 +120,9 @@ def add_message(
         .where(Conversation.id == conversation_id)
         .values(updated_at=_utc_now())
     )
-    session.commit()
+    session.flush()
     session.refresh(msg)
+    session.commit()
     return msg
 
 
@@ -148,8 +161,9 @@ def record_tool_event(
         execution_time_ms=max(0, execution_time_ms),
     )
     session.add(ev)
-    session.commit()
+    session.flush()
     session.refresh(ev)
+    session.commit()
     return ev
 
 
@@ -207,8 +221,9 @@ def create_pending_action(
         expires_at=expires_at,
     )
     session.add(action)
-    session.commit()
+    session.flush()
     session.refresh(action)
+    session.commit()
     return action
 
 
@@ -225,5 +240,6 @@ def update_conversation_state(
         merged.update(context_updates)
         conv.context_json = merged
     conv.updated_at = _utc_now()
-    session.commit()
+    session.flush()
     session.refresh(conv)
+    session.commit()

@@ -299,6 +299,7 @@ class GenieOrchestrator:
             repo.update_conversation_state(self.db, conversation, state=ConversationState.IDLE)
 
         if pending is not None:
+            repo.release_idle_transaction(self.db)
             decision, gate_reason = await classify_semantic_gate_reply(
                 user_message,
                 state=pending.approval_state,
@@ -925,6 +926,7 @@ class GenieOrchestrator:
             return
 
         # --- Step 4: Live MCP tool discovery & LLM tool-calling loop ---
+        repo.release_idle_transaction(self.db)
         try:
             mcp_tools = await mcp_client.list_tools()
         except Exception:
@@ -938,6 +940,8 @@ class GenieOrchestrator:
         history_rows = repo.list_recent_messages(
             self.db, conversation_id=conversation.id, limit=self.settings.max_history_messages
         )
+        # Release pooled DB connection before external preference lookup and LLM streaming.
+        repo.release_idle_transaction(self.db)
         # Retrieve concise, user-isolated preference memory hints (graceful no-op on failure).
         pref_context_str = "none"
         if self.settings.preference_memory_enabled and raw_jwt:
@@ -968,6 +972,7 @@ class GenieOrchestrator:
         for _iteration in range(self.settings.max_agent_iterations):
             pending_tool_calls: list[ToolCall] = []
             turn_text_parts: list[str] = []
+            repo.release_idle_transaction(self.db)
 
             try:
                 async for ev in self.llm.stream_chat(
@@ -1104,6 +1109,7 @@ class GenieOrchestrator:
                         prev_dish_qty = 0
 
                 yield make_sse_event("tool.started", {"tool": tc.name, "status": "running"})
+                repo.release_idle_transaction(self.db)
                 try:
                     result, dt = await execute_mcp_tool(
                         mcp_client,

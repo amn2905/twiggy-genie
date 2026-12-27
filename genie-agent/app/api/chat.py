@@ -99,6 +99,10 @@ async def chat_stream(
         else NullPreferenceMemory()
     )
 
+    # Release any read-only DB transaction before entering the long-lived SSE stream
+    # (rate-limit wait, ephemeral MCP token exchange, MCP session, and LLM streaming).
+    repo.release_idle_transaction(db)
+
     async def event_generator():
         try:
             async with limiter.acquire(str(auth.user.user_id)):

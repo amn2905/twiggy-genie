@@ -218,6 +218,7 @@ services:
     environment:
       API_UPSTREAM: http://commerce-api:8000
       AGENT_UPSTREAM: http://genie-agent:8002
+      CSP_CONNECT_ORIGINS: ${CSP_CONNECT_ORIGINS:-http://localhost:8000 http://localhost:8002}
     depends_on:
       commerce-api:
         condition: service_healthy
