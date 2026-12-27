@@ -1,0 +1,42 @@
+[
+  {
+    "intent_id": 40,
+    "status": "BLOCKED",
+    "original_request": "egg fried rice please",
+    "expected_outcome": {
+      "refuse_or_alternative": true,
+      "no_allergen": "egg"
+    },
+    "actual_outcome": "The AI model provider is currently rate-limited. Please try again shortly.",
+    "failed_assertions": [],
+    "tool_execution": [
+      {
+        "tool_name": "search_restaurants",
+        "execution_status": "success",
+        "execution_time_ms": 40,
+        "output_summary": {
+          "total_matches": 0
+        }
+      },
+      {
+        "tool_name": "search_restaurants",
+        "execution_status": "success",
+        "execution_time_ms": 49,
+        "output_summary": {
+          "total_matches": 19
+        }
+      },
+      {
+        "tool_name": "search_restaurants",
+        "execution_status": "success",
+        "execution_time_ms": 47,
+        "output_summary": {
+          "total_matches": 0
+        }
+      }
+    ],
+    "error_category": "LIVE_LLM_UNAVAILABLE",
+    "reason": "PROVIDER_RATE_LIMITED",
+    "suggested_investigation": "Configure a real GENIE_LLM_API_KEY in the isolated eval environment and re-run."
+  }
+]
