@@ -18,7 +18,13 @@ RUN npm run build
 FROM nginxinc/nginx-unprivileged:1.28-alpine@sha256:7377697a821c131a924a7105fafbe7414db4e9fcc77a6f08f776f33f141ec3f8 AS runtime
 
 USER root
-RUN apk upgrade --no-cache
+# Unpin nginx from base image /etc/apk/world (1.28.2-r1), drop unused optional dynamic modules,
+# and upgrade Alpine 3.23 security packages (including nginx >= 1.28.3-r10).
+RUN sed -i 's/^nginx=[^ ]*$/nginx/' /etc/apk/world && \
+    apk del --no-cache nginx-module-geoip nginx-module-image-filter nginx-module-njs nginx-module-xslt && \
+    apk upgrade --no-cache && \
+    rm -f /etc/nginx/nginx.conf.apk-new /etc/group.apk-new /etc/hostname.apk-new /etc/hosts.apk-new /etc/mtab.apk-new /etc/passwd.apk-new /etc/shadow.apk-new && \
+    chown -R 101:101 /var/cache/nginx /var/log/nginx /var/lib/nginx 2>/dev/null || true
 COPY --chown=101:101 nginx.conf /etc/nginx/templates/default.conf.template
 COPY --from=build --chown=101:101 /app/dist /usr/share/nginx/html
 USER 101
