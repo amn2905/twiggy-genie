@@ -14,14 +14,20 @@ ENV VITE_GENIE_AGENT_URL=$VITE_GENIE_AGENT_URL
 
 RUN npm run build
 
-# Runtime stage (digest-pinned Nginx Alpine with patched system packages;
-# workers run unprivileged as `nginx` while master binds port 80;
-# see docs/PRODUCTION_DEPLOYMENT_RUNBOOK.md for nginxinc/nginx-unprivileged:8080 migration)
-FROM nginx:1.27-alpine@sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10 AS runtime
+# Runtime stage (maintained unprivileged Nginx Alpine image, UID 101, port 8080)
+FROM nginxinc/nginx-unprivileged:1.28-alpine@sha256:7377697a821c131a924a7105fafbe7414db4e9fcc77a6f08f776f33f141ec3f8 AS runtime
+
+USER root
 RUN apk upgrade --no-cache
-COPY nginx.conf /etc/nginx/conf.d/default.conf
-COPY --from=build /app/dist /usr/share/nginx/html
-EXPOSE 80
+COPY --chown=101:101 nginx.conf /etc/nginx/templates/default.conf.template
+COPY --from=build --chown=101:101 /app/dist /usr/share/nginx/html
+USER 101
+
+ENV API_UPSTREAM=http://commerce-api:8000 \
+    AGENT_UPSTREAM=http://genie-agent:8002 \
+    NGINX_ENVSUBST_FILTER="^(API_UPSTREAM|AGENT_UPSTREAM)$"
+
+EXPOSE 8080
 HEALTHCHECK --interval=10s --timeout=3s --retries=5 \
-  CMD wget -qO- http://127.0.0.1/healthz || exit 1
+  CMD wget -qO- http://127.0.0.1:8080/healthz || exit 1
 CMD ["nginx", "-g", "daemon off;"]

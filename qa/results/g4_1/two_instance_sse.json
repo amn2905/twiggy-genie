@@ -1,0 +1,14 @@
+{
+  "checked_at": "2026-12-27T04:39:22.540661+00:00",
+  "status": "PASS",
+  "stream_1_w1": 200,
+  "stream_2_w2": 200,
+  "over_limit_w1": 429,
+  "over_limit_w2": 429,
+  "other_user_w2": 200,
+  "zcard_after_close": 0,
+  "reopened_slot_on_w2_after_w1_close": 200,
+  "cross_instance_cancel_status": 200,
+  "cross_instance_pubsub_received_cancelled": true,
+  "cross_instance_delivery_ms": 50.58
+}

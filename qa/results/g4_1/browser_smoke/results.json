@@ -1,0 +1,48 @@
+{
+  "checked_at": "2026-12-27T04:34:58.680Z",
+  "viewports": [
+    {
+      "viewport": "1280x720",
+      "scrollOverflowPx": 0,
+      "selRight": 976,
+      "mainRight": 992,
+      "cartLeft": 992,
+      "clipsMain": false,
+      "overlapsCart": false
+    },
+    {
+      "viewport": "1366x768",
+      "scrollOverflowPx": 0,
+      "selRight": 1062,
+      "mainRight": 1078,
+      "cartLeft": 1078,
+      "clipsMain": false,
+      "overlapsCart": false
+    },
+    {
+      "viewport": "1440x900",
+      "scrollOverflowPx": 0,
+      "selRight": 1136,
+      "mainRight": 1152,
+      "cartLeft": 1152,
+      "clipsMain": false,
+      "overlapsCart": false
+    },
+    {
+      "viewport": "mobile_390x844",
+      "scrollOverflowPx": 0,
+      "selRight": 281,
+      "mainRight": 390,
+      "cartLeft": null,
+      "clipsMain": false,
+      "overlapsCart": false
+    }
+  ],
+  "proxied_sse": {
+    "ok": true,
+    "status": 200,
+    "text": "id: evt_ord_170\nevent: order.status_changed\ndata: {\"event_id\":\"evt_ord_170\",\"sequence\":170,\"event_type\":\"order.status_ch"
+  },
+  "order_id": "869d3672-7201-4e42-aeda-0e72fd9ffd0d",
+  "email": "g41-smoke-1798346098681@example.com"
+}

@@ -8,7 +8,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: ${POSTGRES_DB:-twiggy_genie}
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       # PostgreSQL 18+ stores versioned PGDATA under /var/lib/postgresql/<major>/docker
       - twiggy_pgdata:/var/lib/postgresql
@@ -19,19 +19,44 @@ services:
       retries: 10
       start_period: 10s
 
+  redis:
+    image: redis:7-alpine
+    container_name: twiggy-redis
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   commerce-api:
     build:
       context: ./commerce-api
       dockerfile: Dockerfile
     container_name: twiggy-commerce-api
     restart: unless-stopped
+    security_opt:
+      - "no-new-privileges:true"
+    cap_drop:
+      - ALL
     depends_on:
       postgres:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     environment:
       APP_ENV: ${APP_ENV:-development}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-twiggy}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-twiggy_genie}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-true}
+      MAX_REQUEST_BODY_BYTES: ${MAX_REQUEST_BODY_BYTES:-1048576}
+      COOKIE_AUTH_ENABLED: ${COOKIE_AUTH_ENABLED:-true}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      COOKIE_SAMESITE: ${COOKIE_SAMESITE:-lax}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
       DATASET_PATH: /data/raw/twiggy_genie_v1
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in .env}
@@ -52,8 +77,22 @@ services:
       ORDER_SIM_ACCEPTED_TO_PREPARING_SECONDS: ${ORDER_SIM_ACCEPTED_TO_PREPARING_SECONDS:-20}
       ORDER_SIM_PREPARING_TO_OUT_FOR_DELIVERY_SECONDS: ${ORDER_SIM_PREPARING_TO_OUT_FOR_DELIVERY_SECONDS:-25}
       ORDER_SIM_OUT_FOR_DELIVERY_TO_DELIVERED_SECONDS: ${ORDER_SIM_OUT_FOR_DELIVERY_TO_DELIVERED_SECONDS:-30}
+      ORDER_SSE_HEARTBEAT_SECONDS: ${ORDER_SSE_HEARTBEAT_SECONDS:-10}
+      ORDER_SSE_MAX_SECONDS: ${ORDER_SSE_MAX_SECONDS:-300}
+      ORDER_SSE_MAX_CONNS_PER_USER: ${ORDER_SSE_MAX_CONNS_PER_USER:-10}
+      ORDER_SSE_LEASE_SECONDS: ${ORDER_SSE_LEASE_SECONDS:-45}
+      ORDER_EVENT_RETENTION_DAYS: ${ORDER_EVENT_RETENTION_DAYS:-30}
+      ORDER_EVENT_MAX_PER_ORDER: ${ORDER_EVENT_MAX_PER_ORDER:-50}
+      WEATHER_ENABLED: ${WEATHER_ENABLED:-true}
+      WEATHER_PROVIDER: ${WEATHER_PROVIDER:-open_meteo}
+      OPEN_METEO_BASE_URL: ${OPEN_METEO_BASE_URL:-https://api.open-meteo.com/v1/forecast}
+      OPEN_METEO_API_KEY: ${OPEN_METEO_API_KEY:-}
+      WEATHER_LICENSE_ACKNOWLEDGED: ${WEATHER_LICENSE_ACKNOWLEDGED:-false}
+      WEATHER_TIMEOUT_SECONDS: ${WEATHER_TIMEOUT_SECONDS:-4.0}
+      WEATHER_CACHE_TTL_SECONDS: ${WEATHER_CACHE_TTL_SECONDS:-900}
+      DEFAULT_TIMEZONE: ${DEFAULT_TIMEZONE:-Asia/Kolkata}
     ports:
-      - "${COMMERCE_API_PORT:-8000}:8000"
+      - "127.0.0.1:${COMMERCE_API_PORT:-8000}:8000"
     volumes:
       - ./data:/data:ro
     healthcheck:
@@ -69,20 +108,28 @@ services:
       dockerfile: Dockerfile
     container_name: twiggy-mcp-server
     restart: unless-stopped
+    security_opt:
+      - "no-new-privileges:true"
+    cap_drop:
+      - ALL
     depends_on:
       commerce-api:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     environment:
       APP_ENV: ${APP_ENV:-development}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       COMMERCE_API_BASE_URL: http://commerce-api:8000
       INTERNAL_SERVICE_SECRET: ${INTERNAL_SERVICE_SECRET:?Set INTERNAL_SERVICE_SECRET in .env}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      MCP_RATE_LIMIT_PER_MINUTE: ${MCP_RATE_LIMIT_PER_MINUTE:-120}
       MCP_REQUEST_TIMEOUT_SECONDS: ${MCP_REQUEST_TIMEOUT_SECONDS:-15}
       MCP_CORS_ORIGINS: ${MCP_CORS_ORIGINS:-http://localhost:5173,http://localhost:6274,http://127.0.0.1:6274}
       MCP_ALLOWED_HOSTS: ${MCP_ALLOWED_HOSTS:-localhost:*,127.0.0.1:*,[::1]:*,mcp-server:*}
       MCP_ENABLE_DNS_REBINDING_PROTECTION: ${MCP_ENABLE_DNS_REBINDING_PROTECTION:-true}
     ports:
-      - "${MCP_SERVER_PORT:-8001}:8001"
+      - "127.0.0.1:${MCP_SERVER_PORT:-8001}:8001"
     healthcheck:
       test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=3)\""]
       interval: 10s
@@ -96,8 +143,14 @@ services:
       dockerfile: Dockerfile
     container_name: twiggy-genie-agent
     restart: unless-stopped
+    security_opt:
+      - "no-new-privileges:true"
+    cap_drop:
+      - ALL
     depends_on:
       postgres:
+        condition: service_healthy
+      redis:
         condition: service_healthy
       commerce-api:
         condition: service_healthy
@@ -108,6 +161,7 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       GENIE_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-twiggy}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-twiggy_genie}
       GENIE_ENCRYPTION_KEY: ${GENIE_ENCRYPTION_KEY:?Set GENIE_ENCRYPTION_KEY in .env}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
       COMMERCE_API_BASE_URL: http://commerce-api:8000
       MCP_SERVER_URL: http://mcp-server:8001/mcp
       GENIE_LLM_PROVIDER: ${GENIE_LLM_PROVIDER:-${LLM_PROVIDER:-openai_compatible}}
@@ -117,9 +171,15 @@ services:
       GENIE_LLM_TEMPERATURE: ${GENIE_LLM_TEMPERATURE:-0.2}
       GENIE_LLM_MAX_TOKENS: ${GENIE_LLM_MAX_TOKENS:-1500}
       GENIE_LLM_TIMEOUT: ${GENIE_LLM_TIMEOUT:-${LLM_TIMEOUT_SECONDS:-60}}
+      GENIE_STT_API_KEY: ${GENIE_STT_API_KEY:-}
+      GENIE_STT_BASE_URL: ${GENIE_STT_BASE_URL:-https://api.openai.com/v1}
+      GENIE_STT_MODEL: ${GENIE_STT_MODEL:-whisper-1}
+      GENIE_STT_TIMEOUT: ${GENIE_STT_TIMEOUT:-25}
       GENIE_CORS_ORIGINS: ${GENIE_CORS_ORIGINS:-http://localhost:5173}
+      GENIE_RATE_LIMIT_PER_MINUTE: ${GENIE_RATE_LIMIT_PER_MINUTE:-120}
+      GENIE_MAX_CONCURRENT_PER_USER: ${GENIE_MAX_CONCURRENT_PER_USER:-10}
     ports:
-      - "${GENIE_AGENT_PORT:-8002}:8002"
+      - "127.0.0.1:${GENIE_AGENT_PORT:-8002}:8002"
     healthcheck:
       test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8002/health', timeout=3)\""]
       interval: 10s
@@ -136,15 +196,22 @@ services:
         VITE_GENIE_AGENT_URL: ${VITE_GENIE_AGENT_URL:-http://localhost:8002}
     container_name: twiggy-web
     restart: unless-stopped
+    security_opt:
+      - "no-new-privileges:true"
+    cap_drop:
+      - ALL
+    environment:
+      API_UPSTREAM: http://commerce-api:8000
+      AGENT_UPSTREAM: http://genie-agent:8002
     depends_on:
       commerce-api:
         condition: service_healthy
       genie-agent:
         condition: service_healthy
     ports:
-      - "${WEB_PORT:-5173}:80"
+      - "127.0.0.1:${WEB_PORT:-5173}:8080"
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/healthz || exit 1"]
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/healthz || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 5

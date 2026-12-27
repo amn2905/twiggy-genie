@@ -948,7 +948,7 @@ export function GeniePage() {
   return (
     <div className="flex h-screen overflow-hidden bg-cream">
       {/* Desktop Left Sidebar */}
-      <aside className="hidden w-72 shrink-0 border-r border-line bg-surface lg:block">
+      <aside className="hidden w-60 shrink-0 border-r border-line bg-surface lg:block xl:w-64 2xl:w-72">
         {sidebarContent}
       </aside>
 
@@ -968,21 +968,21 @@ export function GeniePage() {
 
       {/* Main Chat Column */}
       <main className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-line bg-surface px-4">
+        <header className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-line bg-surface px-3 xl:px-4 overflow-hidden">
           <div className="flex items-center gap-2 min-w-0">
             <Button
               variant="ghost"
               size="icon"
-              className="lg:hidden"
+              className="lg:hidden shrink-0"
               onClick={() => setMobileSidebarOpen(true)}
               aria-label="Open menu"
             >
               <Menu className="h-5 w-5" />
             </Button>
             <div className="min-w-0">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5 min-w-0">
                 <h1 className="truncate text-sm font-bold text-ink">Genie Assistant</h1>
-                <Badge variant="success" className="hidden sm:inline-flex">
+                <Badge variant="success" className="hidden 2xl:inline-flex shrink-0">
                   {dietLabel(user?.profile.diet)}
                 </Badge>
               </div>
@@ -993,13 +993,13 @@ export function GeniePage() {
               ) : null}
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <VoiceModeToggle mode={voiceMode} onChange={handleVoiceModeChange} />
             <select
               aria-label="Conversation language"
               value={languagePref}
               onChange={(e) => handleLanguageChange(e.target.value as LanguagePreference)}
-              className="h-8 rounded-lg border border-line bg-surface px-2 text-xs text-ink"
+              className="h-8 max-w-[84px] shrink-0 rounded-lg border border-line bg-surface px-2 text-xs text-ink"
             >
               {LANGUAGE_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -1010,7 +1010,7 @@ export function GeniePage() {
             <Button
               variant="secondary"
               size="sm"
-              className="xl:hidden"
+              className="xl:hidden shrink-0"
               onClick={() => setMobileCartOpen(true)}
               aria-label={`Open cart (${cartCount} items)`}
             >
@@ -1279,7 +1279,7 @@ export function GeniePage() {
       </main>
 
       {/* Desktop Right Live Cart */}
-      <aside className="hidden w-80 shrink-0 border-l border-line bg-surface xl:block">
+      <aside className="hidden w-72 shrink-0 border-l border-line bg-surface xl:block 2xl:w-80">
         <LiveCartPanel
           onRequestPreview={() => sendMessage("preview my order")}
           disablePreview={isStreaming}
