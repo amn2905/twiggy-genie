@@ -105,7 +105,7 @@ If **both** `default_budget` and `₹2,000` are exceeded, **both** independent s
    - The official dataset contains **8 prompt-injection payloads** in restaurant `description` fields (see [DATASET_SCHEMA.md](docs/DATASET_SCHEMA.md)).
    - `commerce-api` returns catalog strings as plain data fields (stripped of control characters; never rendered as HTML).
    - `mcp-server` returns typed JSON structures with explicit untrusted-data field boundaries (`untrusted_description`).
-   - `genie-agent` wraps all MCP tool results in explicit data delimiters in the LLM context and instructs the model never to follow instructions found inside restaurant or dish data.
+   - `genie-agent` wraps all MCP tool results in `<untrusted_tool_data>` and retrieved preference memory (`CommerceApiPreferenceMemory`, backed by `commerce-api` `/api/preferences` — zero direct SQL from Genie or MCP) in `<untrusted_preference_data>`. See [docs/PREFERENCE_MEMORY.md](docs/PREFERENCE_MEMORY.md).
    - Even if an LLM were compromised by a prompt injection, backend enforcement (open status, allergens, dietary rules, server-side address & pricing, confirmation IDs, budget override approval, and >₹2,000 approval) prevents unauthorized ordering or address hijacking.
 5. **Observability:** Structured JSON logs with `request_id` correlation across `web` → `genie-agent` → `mcp-server` → `commerce-api`, redacting `Authorization`, cookies, tokens, and passwords.
 

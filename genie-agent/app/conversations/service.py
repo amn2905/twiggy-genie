@@ -16,17 +16,39 @@ from app.conversations.models import Conversation, PendingOrderAction
 
 
 class PreferenceMemoryStore(ABC):
-    """Future preference-memory interface (never stores or infers allergies/diet!)."""
+    """Persistent user-isolated preference memory interface (never stores or infers allergies/diet!)."""
 
     @abstractmethod
-    async def get_hints(self, user_id: str) -> dict[str, Any]:
-        """Return optional soft hints from the user's own verified past orders."""
+    async def get_hints(
+        self, user_id: str, *, raw_jwt: str | None = None, user_message: str = ""
+    ) -> dict[str, Any]:
+        """Return optional soft hints from the user's own explicit/order-history preferences."""
+
+    async def save_explicit(
+        self,
+        *,
+        raw_jwt: str,
+        category: str,
+        value: dict[str, Any],
+    ) -> tuple[bool, str]:
+        return False, "UNSUPPORTED"
+
+    async def clear(
+        self,
+        *,
+        raw_jwt: str,
+        scope: str = "all",
+        category: str | None = None,
+    ) -> tuple[bool, int]:
+        return False, 0
 
 
 class NullPreferenceMemory(PreferenceMemoryStore):
-    """Default no-op preference memory until verified order history hints are enabled."""
+    """No-op preference memory kept for tests or explicitly disabled deployments."""
 
-    async def get_hints(self, user_id: str) -> dict[str, Any]:
+    async def get_hints(
+        self, user_id: str, *, raw_jwt: str | None = None, user_message: str = ""
+    ) -> dict[str, Any]:
         return {}
 
 

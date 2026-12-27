@@ -17,6 +17,7 @@ from app.api.routes import (
     health,
     internal,
     orders,
+    preferences,
     profile,
     restaurants,
     suggestions,
@@ -95,6 +96,7 @@ def create_app() -> FastAPI:
     app.include_router(cart.router)
     app.include_router(checkout.router)
     app.include_router(orders.router)
+    app.include_router(preferences.router)
     app.include_router(groups.router)
     app.include_router(suggestions.router)
 

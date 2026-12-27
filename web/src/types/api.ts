@@ -30,6 +30,7 @@ export interface ProfileResponse {
   allergens: string[];
   default_budget: number | null;
   preferred_language?: LanguagePreference;
+  preference_learning_enabled?: boolean;
   updated_at: string;
 }
 
@@ -625,4 +626,53 @@ export interface ContextualSuggestionsResponse {
   restaurants: RestaurantSummary[];
   dishes: SuggestedDish[];
   note: string;
+}
+
+export type PreferenceCategory =
+  | "preferred_cuisine"
+  | "frequent_dish"
+  | "preferred_restaurant"
+  | "typical_spending"
+  | "preferred_portion"
+  | "preferred_spice"
+  | "preferred_time"
+  | "explicit_preference"
+  | "disliked_item"
+  | "avoided_restaurant";
+
+export type PreferenceSource = "explicit" | "order_history" | "inferred";
+
+export interface UserPreferenceItem {
+  id: string;
+  category: PreferenceCategory;
+  value: Record<string, unknown>;
+  source: PreferenceSource;
+  confidence: number;
+  evidence_count: number;
+  evidence_summary: string | null;
+  is_active: boolean;
+  expires_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PreferenceListResponse {
+  learning_enabled: boolean;
+  preferences: UserPreferenceItem[];
+  total: number;
+  note: string;
+}
+
+export interface PreferenceSyncResponse {
+  learning_enabled: boolean;
+  analyzed_completed_orders: number;
+  created_or_updated: number;
+  skipped_explicit_overrides: number;
+  preferences: UserPreferenceItem[];
+}
+
+export interface PreferenceClearResponse {
+  scope: "learned" | "all";
+  deleted_count: number;
+  remaining_count: number;
 }

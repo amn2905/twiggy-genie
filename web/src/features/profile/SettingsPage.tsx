@@ -19,6 +19,7 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { authApi } from "@/lib/api/auth";
 import { ApiClientError } from "@/lib/api/client";
+import { PreferencesSection } from "@/features/profile/PreferencesSection";
 import { useAuthStore } from "@/stores/authStore";
 import { useGenieStore } from "@/stores/genieStore";
 import { dietLabel, formatDateTime, formatInr } from "@/lib/utils";
@@ -117,6 +118,8 @@ export function SettingsPage() {
             </div>
           </CardContent>
         </Card>
+
+        <PreferencesSection />
 
         <Card className="border-line">
           <CardHeader>

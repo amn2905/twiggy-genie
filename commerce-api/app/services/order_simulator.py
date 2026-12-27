@@ -108,6 +108,21 @@ def advance_due_orders(
 
     if transitions:
         session.commit()
+        delivered_user_ids = {
+            order.user_id for order in orders if order.status == "DELIVERED"
+        }
+        if delivered_user_ids:
+            try:
+                from app.services.preference_service import sync_preferences_from_orders
+
+                for uid in delivered_user_ids:
+                    sync_preferences_from_orders(session, uid, now=current_time)
+            except Exception as exc:
+                session.rollback()
+                logger.warning(
+                    "preference_sync_post_delivery_failed",
+                    extra={"extra_fields": {"error_type": type(exc).__name__}},
+                )
     else:
         session.rollback()
 

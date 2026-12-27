@@ -22,10 +22,12 @@ from app.config import Settings, get_settings
 from app.conversations import repository as repo
 from app.conversations.crypto import ConfirmationCipher
 from app.conversations.schemas import ChatStreamRequest
+from app.conversations.service import NullPreferenceMemory
 from app.llm.base import LLMProviderError
 from app.llm.factory import build_llm_provider
 from app.mcp.client import open_mcp_client
 from app.mcp.token_bridge import AuthBridgeError, ephemeral_mcp_token_session
+from app.memory.preference_memory import CommerceApiPreferenceMemory
 from app.observability.logging import request_id_ctx
 from app.observability.metrics import RateLimitError, UserRequestLimiter
 from app.streaming.sse import format_sse
@@ -86,6 +88,16 @@ async def chat_stream(
     req_id = request_id_ctx.get() or payload.client_request_id or str(uuid.uuid4())
     limiter: UserRequestLimiter = request.app.state.rate_limiter
     llm_override = getattr(request.app.state, "llm_provider_override", None)
+    pref_store_override = getattr(request.app.state, "preference_store_override", None)
+    preference_store = pref_store_override or (
+        CommerceApiPreferenceMemory(
+            commerce_api_base_url=settings.commerce_api_base_url,
+            http_client=http_client,
+            timeout_seconds=min(5.0, settings.http_timeout_seconds),
+        )
+        if settings.preference_memory_enabled
+        else NullPreferenceMemory()
+    )
 
     async def event_generator():
         try:
@@ -101,6 +113,7 @@ async def chat_stream(
                             llm_provider=llm,
                             cipher=cipher,
                             request_id=req_id,
+                            preference_store=preference_store,
                         )
                         async for ev_name, ev_data in orchestrator.run_turn(
                             user=auth.user,
@@ -108,6 +121,7 @@ async def chat_stream(
                             created_new=created_new,
                             user_message=user_message,
                             mcp_client=mcp_client,
+                            raw_jwt=auth.raw_jwt,
                             language_preference=payload.language_preference,
                             input_mode=payload.input_mode,
                             stt_confidence=payload.stt_confidence,

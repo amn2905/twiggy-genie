@@ -51,6 +51,9 @@ class User(TimestampMixin, Base):
         back_populates="user", cascade="all, delete-orphan"
     )
     orders: Mapped[list["Order"]] = relationship(back_populates="user")
+    preferences: Mapped[list["UserPreference"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
 
 
 class UserProfile(TimestampMixin, Base):
@@ -102,6 +105,9 @@ class UserProfile(TimestampMixin, Base):
     default_budget: Mapped[int | None] = mapped_column(Integer, nullable=True)
     preferred_language: Mapped[str] = mapped_column(
         String(16), nullable=False, default="auto", server_default="auto"
+    )
+    preference_learning_enabled: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default="true"
     )
 
     user: Mapped["User"] = relationship(back_populates="profile")

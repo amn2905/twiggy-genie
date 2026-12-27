@@ -28,6 +28,7 @@ class ProfileResponse(BaseModel):
     allergens: list[str]
     default_budget: int | None
     preferred_language: LanguagePreference = "auto"
+    preference_learning_enabled: bool = True
     updated_at: datetime
 
 

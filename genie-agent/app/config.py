@@ -166,6 +166,9 @@ class Settings(BaseSettings):
     max_request_body_bytes: int = Field(
         default=262_144, alias="GENIE_MAX_REQUEST_BODY_BYTES", ge=1024, le=5_242_880
     )
+    preference_memory_enabled: bool = Field(
+        default=True, alias="GENIE_PREFERENCE_MEMORY_ENABLED"
+    )
 
     cors_origins: Annotated[list[str], NoDecode] = Field(
         default_factory=lambda: ["http://localhost:5173"],

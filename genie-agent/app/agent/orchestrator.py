@@ -37,7 +37,16 @@ from app.config import Settings
 from app.conversations import repository as repo
 from app.conversations.crypto import ConfirmationCipher
 from app.conversations.models import Conversation, PendingOrderAction
-from app.conversations.service import expire_if_stale, save_encrypted_preview
+from app.conversations.service import (
+    NullPreferenceMemory,
+    PreferenceMemoryStore,
+    expire_if_stale,
+    save_encrypted_preview,
+)
+from app.memory.preference_memory import (
+    detect_preference_command,
+    format_preferences_for_prompt,
+)
 from app.llm.base import (
     ChatMessage,
     LLMProvider,
@@ -114,12 +123,14 @@ class GenieOrchestrator:
         llm_provider: LLMProvider,
         cipher: ConfirmationCipher,
         request_id: str,
+        preference_store: PreferenceMemoryStore | None = None,
     ) -> None:
         self.settings = settings
         self.db = db
         self.llm = llm_provider
         self.cipher = cipher
         self.request_id = request_id
+        self.preference_store: PreferenceMemoryStore = preference_store or NullPreferenceMemory()
 
     async def run_turn(
         self,
@@ -129,6 +140,7 @@ class GenieOrchestrator:
         created_new: bool,
         user_message: str,
         mcp_client: TwiggyMcpClient,
+        raw_jwt: str | None = None,
         language_preference: str | None = None,
         input_mode: str = "text",
         stt_confidence: float | None = None,
@@ -586,6 +598,40 @@ class GenieOrchestrator:
             yield _finish_assistant(reply, metadata={"blocked_no_preview": True})
             return
 
+        # --- Step 2.5: Explicit natural-language preference memory updates / forget requests ---
+        pref_cmd = detect_preference_command(user_message, context_json=conversation.context_json)
+        if pref_cmd is not None and raw_jwt and self.settings.preference_memory_enabled:
+            if pref_cmd.action == "clear":
+                ok, deleted = await self.preference_store.clear(
+                    raw_jwt=raw_jwt,
+                    scope=pref_cmd.clear_scope,
+                    category=pref_cmd.category,
+                )
+                reply = (
+                    f"Done — I cleared {pref_cmd.human_summary} ({deleted} record(s) removed). "
+                    "Your dietary and allergen safety settings remain unchanged."
+                    if ok
+                    else "I could not clear your saved preferences right now. Please try again in Settings."
+                )
+                yield make_sse_event("message.delta", {"content": reply})
+                yield _finish_assistant(reply, metadata={"preference_action": "clear", "preference_ok": ok})
+                return
+            if pref_cmd.category and pref_cmd.value:
+                ok, _code = await self.preference_store.save_explicit(
+                    raw_jwt=raw_jwt,
+                    category=pref_cmd.category,
+                    value=pref_cmd.value,
+                )
+                reply = (
+                    f"Got it — I saved your preference for **{pref_cmd.human_summary}**. "
+                    "Dietary and allergen safety rules always take priority."
+                    if ok
+                    else "I could not save that preference right now. You can also manage it anytime in Settings."
+                )
+                yield make_sse_event("message.delta", {"content": reply})
+                yield _finish_assistant(reply, metadata={"preference_action": pref_cmd.action, "preference_ok": ok})
+                return
+
         # --- Step 3: Structured intent & saved-diet conflict / clarification ---
         intent = parse_intent(user_message, saved_diet=user.diet)
         if intent.diet_conflict:
@@ -892,6 +938,16 @@ class GenieOrchestrator:
         history_rows = repo.list_recent_messages(
             self.db, conversation_id=conversation.id, limit=self.settings.max_history_messages
         )
+        # Retrieve concise, user-isolated preference memory hints (graceful no-op on failure).
+        pref_context_str = "none"
+        if self.settings.preference_memory_enabled and raw_jwt:
+            hints = await self.preference_store.get_hints(
+                str(user.user_id), raw_jwt=raw_jwt, user_message=user_message
+            )
+            pref_list = hints.get("preferences") if isinstance(hints, dict) else None
+            if isinstance(pref_list, list) and pref_list:
+                pref_context_str = format_preferences_for_prompt(pref_list)
+
         llm_messages: list[ChatMessage] = [
             ChatMessage(
                 role="system",
@@ -901,6 +957,7 @@ class GenieOrchestrator:
                     response_language=response_language,
                     context_json=conversation.context_json,
                     explicit_max_total_inr=active_max_total_inr,
+                    preference_context=pref_context_str,
                 ),
             )
         ]

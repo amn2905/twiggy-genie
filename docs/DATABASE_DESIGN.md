@@ -54,8 +54,25 @@ All timestamps use `TIMESTAMPTZ NOT NULL DEFAULT NOW()` stored in UTC. Every use
 | `allergens` | `JSONB` | NOT NULL, DEFAULT `'[]'` | Canonical tokens array (normalized on write) |
 | `default_budget` | `INTEGER` | NULL, CHECK (`default_budget IS NULL OR default_budget > 0`) | Optional saved per-order budget in ₹ |
 | `preferred_language` | `VARCHAR(16)` | NOT NULL, DEFAULT `'auto'`, CHECK (`IN ('auto','en','hi','hinglish')`) | Persistent Genie response language mode (`0003_group_orders_and_language`) |
+| `preference_learning_enabled` | `BOOLEAN` | NOT NULL, DEFAULT `true` | Privacy toggle for automatic order-history preference learning (`0004_preference_memory`) |
 | `created_at` | `TIMESTAMPTZ` | NOT NULL | UTC |
 | `updated_at` | `TIMESTAMPTZ` | NOT NULL | UTC |
+
+### 2.2c `user_preferences` (`0004_preference_memory`)
+| Column | Type | Constraints | Notes |
+| --- | --- | --- | --- |
+| `id` | `UUID` | PK | Server-generated UUIDv4 |
+| `user_id` | `UUID` | FK → `users.id` (`CASCADE`), NOT NULL | Indexed (`ix_user_preferences_user_active`, `ix_user_preferences_user_cat`) |
+| `category` | `VARCHAR(40)` | NOT NULL, CHECK (`IN (...)`) | `preferred_cuisine`, `frequent_dish`, `preferred_restaurant`, `typical_spending`, `preferred_portion`, `preferred_spice`, `preferred_time`, `explicit_preference`, `disliked_item`, `avoided_restaurant` |
+| `normalized_key` | `VARCHAR(160)` | NOT NULL | Unique with `(user_id, category)`; singleton keys for spend/spice/portion/time |
+| `value` | `JSONB` | NOT NULL, DEFAULT `'{}'` | Sanitized structured value (delimiters stripped) |
+| `source` | `VARCHAR(24)` | NOT NULL, CHECK (`IN ('explicit','order_history','inferred')`) | Precedence: `explicit > order_history > inferred` |
+| `confidence` | `FLOAT` | NOT NULL, CHECK (`0.0..1.0`) | Evidence strength |
+| `evidence_count` | `INTEGER` | NOT NULL, CHECK (`>= 0`) | Supporting completed-order count |
+| `evidence_summary` | `TEXT` | NULL | Concise human-readable reason |
+| `is_active` | `BOOLEAN` | NOT NULL, DEFAULT `true` | Soft disable without losing explicit override |
+| `expires_at` | `TIMESTAMPTZ` | NULL | Indexed; 90-day decay for learned rows, `NULL` for explicit |
+| `created_at` / `updated_at` | `TIMESTAMPTZ` | NOT NULL | UTC |
 
 ### 2.2b Collaborative Group Ordering Tables (`0003_group_orders_and_language`)
 - **`group_orders`**: `id` (UUID PK), `public_id` (unique URL-safe `grp_...`), `host_user_id` (FK `users.id`), `restaurant_id` (FK `restaurants.id`), `title`, `status` (`OPEN|LOCKED|CHECKOUT_PENDING|PLACED|CANCELLED|EXPIRED`), `group_budget_limit`, `participant_limit` (`2..50`), `ordering_deadline`, `invite_expires_at`, `locked_at`, `confirmation_id_ref` (FK `order_confirmations.id`), `placed_order_id` (FK `orders.id`), timestamps.
