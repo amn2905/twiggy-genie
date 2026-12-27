@@ -58,7 +58,7 @@ Preference memory **never** overrides dietary/allergen checks, saved default bud
 ```powershell
 # Apply on target database (never run destructive resets on dev/prod)
 docker compose exec commerce-api python -m alembic upgrade head
-# Current head: 0004_preference_memory
+# Current head: 0005_order_events (includes 0004_preference_memory)
 ```
 
 ## 7. Evaluation

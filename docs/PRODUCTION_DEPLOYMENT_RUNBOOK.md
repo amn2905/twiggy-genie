@@ -81,7 +81,7 @@ Startup validation: `commerce-api` provides `Settings.validate_production_safety
 
 ## 4. Monitoring, Alerting & Logging
 
-- **Health probes:** `/health` (liveness) and `/health/ready` (readiness) on `commerce-api`, `mcp-server`, and `genie-agent`; `/healthz` on `web`.
+- **Health probes:** `/health` (liveness) on all services; `/api/health/database` on `commerce-api`, `/ready` on `mcp-server`, `/health/ready` on `genie-agent`, and `/healthz` on `web`.
 - **Log shipping & redaction:** Forward structured JSON logs to centralized SIEM/log platform (Datadog/Grafana Loki/Axiom). Secret scrubbers redact `gsk_*`, `sk-*`, `tg_mcp_*`, `tg_conf_*`, `tg_inv_*`, and `tg_grp_*`; configure retention (e.g., 30 days) and restrict log read access.
 - **Required Alerts:**
   - `5xx` rate `> 1%` over 5 min

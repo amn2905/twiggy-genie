@@ -1,0 +1,100 @@
+{
+  "executed_at": "2026-12-27T04:08:19.679Z",
+  "web_url": "http://127.0.0.1:5175",
+  "total_checks": 15,
+  "passed": 13,
+  "failed": 2,
+  "synthetic_user_email": "g4-e2e-1798344444474@example.com",
+  "checks": [
+    {
+      "journey": "A",
+      "step": "register_and_onboard",
+      "status": "PASS",
+      "detail": "http://127.0.0.1:5175/genie"
+    },
+    {
+      "journey": "A",
+      "step": "browser_session_hardening",
+      "status": "PASS",
+      "detail": "local=0, jwtInSession=false, csrfVisible=true"
+    },
+    {
+      "journey": "A",
+      "step": "profile_persists_across_reload",
+      "status": "PASS",
+      "detail": "addr=100 MG Road, Bengaluru, budget=400"
+    },
+    {
+      "journey": "B",
+      "step": "filtered_restaurant_discovery",
+      "status": "PASS",
+      "detail": "visible_cards=12"
+    },
+    {
+      "journey": "B",
+      "step": "restaurant_menu_loaded",
+      "status": "PASS",
+      "detail": "R001 Chaat Hub 1"
+    },
+    {
+      "journey": "C",
+      "step": "cart_math_budget_warn_guardrail_and_single_order",
+      "status": "PASS",
+      "detail": "{\"r1\":201,\"c2Total\":721,\"c2BudgetWarn\":true,\"c3Sub\":343,\"c3Fee\":35,\"c3Total\":378,\"c4Items\":1,\"badFound\":true,\"badStatus\":409,\"prevStatus\":201,\"placeStatus\":201,\"orderId\":\"c037e19a-25cc-4266-8491-f8a3d52c6ed3\",\"orderNumber\":\"TWG-20261227-061A4202\",\"replayStatus\":409}"
+    },
+    {
+      "journey": "E",
+      "step": "order_detail_sse_connected",
+      "status": "PASS",
+      "detail": "state=Live, sse_urls=1"
+    },
+    {
+      "journey": "E",
+      "step": "sse_url_no_token_leak",
+      "status": "PASS",
+      "detail": "urls=http://127.0.0.1:8200/api/orders/c037e19a-25cc-4266-8491-f8a3d52c6ed3/events"
+    },
+    {
+      "journey": "E",
+      "step": "order_detail_reaches_delivered_and_closes",
+      "status": "PASS",
+      "detail": "Completed badge rendered automatically"
+    },
+    {
+      "journey": "E",
+      "step": "reload_authoritative_reconciliation",
+      "status": "PASS",
+      "detail": "Delivered persisted after reload"
+    },
+    {
+      "journey": "E",
+      "step": "offline_reconnect_and_recovery",
+      "status": "PASS",
+      "detail": "order2=cddc6c26-1920-4d6e-ad3e-dec2a6d5c948"
+    },
+    {
+      "journey": "D",
+      "step": "genie_english_order_status",
+      "status": "FAIL",
+      "detail": "BLOCKED: Gemini HTTP 429 PROVIDER_RATE_LIMITED"
+    },
+    {
+      "journey": "D",
+      "step": "genie_hinglish_discovery",
+      "status": "FAIL",
+      "detail": "BLOCKED: Gemini HTTP 429 PROVIDER_RATE_LIMITED"
+    },
+    {
+      "journey": "SEC",
+      "step": "no_direct_db_or_mcp_calls",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "journey": "SEC",
+      "step": "zero_uncaught_page_errors",
+      "status": "PASS",
+      "detail": ""
+    }
+  ]
+}

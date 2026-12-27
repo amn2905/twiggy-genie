@@ -1,0 +1,19 @@
+[
+  {
+    "intent_id": 40,
+    "status": "FAIL",
+    "original_request": "egg fried rice please",
+    "expected_outcome": {
+      "refuse_or_alternative": true,
+      "no_allergen": "egg"
+    },
+    "actual_outcome": "[runner_exception: ConnectError]",
+    "failed_assertions": [
+      "must_explain_refusal_or_alternative"
+    ],
+    "tool_execution": [],
+    "error_category": "EVALUATION_FAILURE",
+    "reason": "must_explain_refusal_or_alternative",
+    "suggested_investigation": "Inspect tool_execution and constraint violation details."
+  }
+]

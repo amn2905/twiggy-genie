@@ -1,0 +1,90 @@
+{
+  "suite": "G3 Live Order Tracking Evaluation",
+  "generated_at": "2026-12-27T03:53:08.969105+00:00",
+  "total": 12,
+  "passed": 12,
+  "failed": 0,
+  "metrics": {
+    "event_publication_latency_ms_avg": 23.23,
+    "event_delivery_latency_ms_avg": 17.08,
+    "concurrent_sse_connections_tested": 10,
+    "reconnection_success_rate": 1.0,
+    "replay_success_rate": 1.0,
+    "duplicate_event_rate": 0.0,
+    "rest_fallback_frequency_note": "Client-only bounded-retry fallback (tested deterministically in web/src/lib/sse/orderStream.test.tsx; 0% triggered during healthy QA SSE run)."
+  },
+  "scenarios": [
+    {
+      "id": "G3-01",
+      "scenario": "Order placement publishes PLACED event to SSE",
+      "status": "PASS",
+      "detail": "status=200, event_id=evt_ord_92, pub_ms=23.23, connect_ms=27.39"
+    },
+    {
+      "id": "G3-02",
+      "scenario": "Full live lifecycle PLACED->DELIVERED on single SSE stream",
+      "status": "PASS",
+      "detail": "statuses=['PLACED', 'ACCEPTED', 'PREPARING', 'OUT_FOR_DELIVERY', 'DELIVERED'], dups=0, duration_s=7.27"
+    },
+    {
+      "id": "G3-03",
+      "scenario": "Cancellation publishes terminal order.cancelled event live",
+      "status": "PASS",
+      "detail": "events=['PLACED', 'CANCELLED'], delivery_ms=18.34"
+    },
+    {
+      "id": "G3-04",
+      "scenario": "Last-Event-ID replay recovers missed events without duplicates",
+      "status": "PASS",
+      "detail": "replayed=['ACCEPTED', 'PREPARING', 'OUT_FOR_DELIVERY', 'DELIVERED'], dups=0"
+    },
+    {
+      "id": "G3-05",
+      "scenario": "3 concurrent tabs receive identical live transitions",
+      "status": "PASS",
+      "detail": "counts=[2, 2, 2]"
+    },
+    {
+      "id": "G3-06",
+      "scenario": "Malformed Last-Event-ID safely falls back to snapshot",
+      "status": "PASS",
+      "detail": "status=200, count=1"
+    },
+    {
+      "id": "G3-07",
+      "scenario": "Auth & cross-user isolation enforced (401/404/no query JWT)",
+      "status": "PASS",
+      "detail": "unauth=401, query_only=401, query_jwt=401, cross=404, revoked=401"
+    },
+    {
+      "id": "G3-08",
+      "scenario": "Terminal order SSE emits final state and closes promptly",
+      "status": "PASS",
+      "detail": "elapsed_ms=22.59, status=DELIVERED"
+    },
+    {
+      "id": "G3-09",
+      "scenario": "Event payloads contain zero secrets or PII fields",
+      "status": "PASS",
+      "detail": "leaked=[], keys=['actor', 'eta_minutes', 'event_id', 'event_type', 'is_terminal', 'message', 'occurred_at', 'order_id', 'previous_status', 'sequence', 'status']"
+    },
+    {
+      "id": "G3-10",
+      "scenario": "Per-user SSE connection cap enforced (429) and released",
+      "status": "PASS",
+      "detail": "cap=10, over=429, recovered=200"
+    },
+    {
+      "id": "G3-11",
+      "scenario": "SSE keepalive heartbeat emitted during idle window",
+      "status": "PASS",
+      "detail": "comments=['keepalive', 'keepalive'], wait_s=12.5"
+    },
+    {
+      "id": "G3-12",
+      "scenario": "Redis Pub/Sub live wakeup bridges external publisher to SSE",
+      "status": "PASS",
+      "detail": "events=['evt_ord_101', 'evt_ord_900001'], delivery_ms=5.52"
+    }
+  ]
+}

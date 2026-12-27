@@ -79,11 +79,20 @@ export function OrderDetailPage() {
   const handleLiveEvent = (evt: OrderStreamEvent) => {
     qc.setQueryData<OrderDetailResponse>(["order", orderId], (prev) => {
       if (!prev) return prev;
-      const alreadyLogged = prev.status_history.some(
-        (h) =>
-          h.id === evt.event_id ||
-          (h.new_status === evt.status && h.changed_at === evt.occurred_at),
-      );
+      const evtTimeMs = Date.parse(evt.occurred_at);
+      const alreadyLogged = prev.status_history.some((h) => {
+        if (h.id === evt.event_id) return true;
+        if (h.new_status !== evt.status) return false;
+        const hTimeMs = Date.parse(h.changed_at);
+        if (
+          Number.isFinite(evtTimeMs) &&
+          Number.isFinite(hTimeMs) &&
+          Math.abs(hTimeMs - evtTimeMs) <= 2_000
+        ) {
+          return true;
+        }
+        return evt.previous_status === null && h.previous_status === null && h.new_status === "PLACED";
+      });
       const nextHistory = alreadyLogged
         ? prev.status_history
         : [
@@ -273,11 +282,11 @@ export function OrderDetailPage() {
                   <Info className="h-4 w-4 shrink-0 text-brand-500" />
                   <span>
                     {tracking.connectionState === "live"
-                      ? "Receiving real-time order status updates over an authenticated SSE stream with automatic reconnection."
+                      ? "Receiving real-time order status updates over an authenticated SSE stream with automatic reconnection. "
                       : tracking.connectionState === "fallback"
-                        ? "Live stream unavailable — temporarily checking order status over REST every 10 seconds."
+                        ? "Live stream unavailable — temporarily checking order status over REST every 10 seconds. "
                         : tracking.connectionState === "completed"
-                          ? "This order has reached its final status."
+                          ? "This order has reached its final status. "
                           : "Connecting to live order updates. "}
                     Live GPS map tracking is not provided because no courier GPS telemetry exists.
                   </span>

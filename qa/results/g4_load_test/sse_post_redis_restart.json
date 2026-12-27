@@ -1,0 +1,10 @@
+{
+  "checked_at": "2026-12-27T04:07:18.387051+00:00",
+  "post_redis_restart_ping_ok": true,
+  "redis_used_memory_human": "1.19M",
+  "concurrent_streams_attempted": 10,
+  "opened_200": 10,
+  "errors": [],
+  "connect_avg_ms": 128.69,
+  "connect_max_ms": 166.63
+}

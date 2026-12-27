@@ -1,0 +1,115 @@
+{
+  "generated_at": "2026-12-27T04:05:05.281091+00:00",
+  "target": "http://qa-commerce-api:8000",
+  "tiers": [
+    {
+      "concurrency": 5,
+      "total_requests": 50,
+      "duration_seconds": 0.294,
+      "rps": 170.34,
+      "avg_ms": 27.42,
+      "p50_ms": 27.4,
+      "p95_ms": 48.75,
+      "p99_ms": 56.94,
+      "max_ms": 63.94,
+      "non_429_errors": 0,
+      "http_429_rate_limited": 0,
+      "error_rate_pct": 0.0,
+      "per_endpoint_avg_ms": {
+        "/api/cart": 30.28,
+        "/api/orders": 28.53,
+        "/api/preferences": 25.15,
+        "/api/profile": 26.6,
+        "/api/restaurants": 39.09,
+        "/api/restaurants/R001/menu": 26.87,
+        "/health": 12.81
+      }
+    },
+    {
+      "concurrency": 10,
+      "total_requests": 80,
+      "duration_seconds": 0.413,
+      "rps": 193.78,
+      "avg_ms": 46.95,
+      "p50_ms": 48.62,
+      "p95_ms": 73.47,
+      "p99_ms": 88.85,
+      "max_ms": 89.83,
+      "non_429_errors": 0,
+      "http_429_rate_limited": 0,
+      "error_rate_pct": 0.0,
+      "per_endpoint_avg_ms": {
+        "/api/cart": 50.29,
+        "/api/orders": 52.64,
+        "/api/preferences": 60.89,
+        "/api/profile": 46.99,
+        "/api/restaurants": 56.18,
+        "/api/restaurants/R001/menu": 44.66,
+        "/health": 18.93
+      }
+    },
+    {
+      "concurrency": 25,
+      "total_requests": 150,
+      "duration_seconds": 0.767,
+      "rps": 195.48,
+      "avg_ms": 116.38,
+      "p50_ms": 120.79,
+      "p95_ms": 179.94,
+      "p99_ms": 218.9,
+      "max_ms": 238.13,
+      "non_429_errors": 0,
+      "http_429_rate_limited": 0,
+      "error_rate_pct": 0.0,
+      "per_endpoint_avg_ms": {
+        "/api/cart": 134.56,
+        "/api/orders": 125.18,
+        "/api/preferences": 130.96,
+        "/api/profile": 125.7,
+        "/api/restaurants": 146.9,
+        "/api/restaurants/R001/menu": 98.76,
+        "/health": 50.85
+      }
+    },
+    {
+      "concurrency": 50,
+      "total_requests": 200,
+      "duration_seconds": 1.395,
+      "rps": 143.38,
+      "avg_ms": 273.13,
+      "p50_ms": 270.51,
+      "p95_ms": 567.7,
+      "p99_ms": 706.74,
+      "max_ms": 911.24,
+      "non_429_errors": 0,
+      "http_429_rate_limited": 117,
+      "error_rate_pct": 0.0,
+      "per_endpoint_avg_ms": {
+        "/api/cart": 240.6,
+        "/api/orders": 267.52,
+        "/api/preferences": 313.19,
+        "/api/profile": 266.07,
+        "/api/restaurants": 264.79,
+        "/api/restaurants/R001/menu": 287.47,
+        "/health": 272.33
+      }
+    }
+  ],
+  "sse_concurrency": {
+    "concurrent_streams_attempted": 10,
+    "opened_200": 0,
+    "errors": 10,
+    "connect_p50_ms": 0.0,
+    "connect_p95_ms": 0.0
+  },
+  "postgres_qa_connections_post_load": 8,
+  "redis_memory": {
+    "used_memory_human": "1.19M",
+    "used_memory_peak_human": "1.26M"
+  },
+  "mcp_ready": {
+    "status_code": 200,
+    "latency_ms": 8.99
+  },
+  "note": "Single-user token used across HTTP concurrency tiers intentionally exercises rate-limiter visibility; 429s are reported separately from server/network errors."
+}
