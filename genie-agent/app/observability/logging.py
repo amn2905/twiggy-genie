@@ -35,13 +35,19 @@ _REDACTED_KEYS = frozenset(
     }
 )
 _SECRET_VALUE_RE = re.compile(
-    r"(tg_mcp_[A-Za-z0-9_-]+|tg_conf_[A-Za-z0-9_-]+|tg_inv_[A-Za-z0-9_-]+|tg_grp_[A-Za-z0-9_-]+|gsk_[A-Za-z0-9_-]{16,}|sk-[A-Za-z0-9_-]{16,}|AIza[A-Za-z0-9_-]{20,}|AQ\.[A-Za-z0-9_-]{20,})"
+    r"(tg_mcp_[A-Za-z0-9_-]+|tg_conf_[A-Za-z0-9_-]+|tg_inv_[A-Za-z0-9_-]+|tg_grp_[A-Za-z0-9_-]+"
+    r"|gsk_[A-Za-z0-9_-]{16,}|sk-[A-Za-z0-9_-]{16,}|AIza[A-Za-z0-9_-]{20,}|AQ\.[A-Za-z0-9_-]{20,}"
+    r"|eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)"
 )
+_BEARER_HEADER_RE = re.compile(r"(?i)(Bearer\s+)[A-Za-z0-9._~+/-]+=*")
+_URL_CRED_RE = re.compile(r"((?:postgres(?:ql)?(?:\+\w+)?|rediss?)://)[^:\s/@]+:[^@\s]+@")
 
 
 def scrub_text(text: str) -> str:
-    """Scrub accidental token/key/confirmation literals from logged or surfaced strings."""
-    return _SECRET_VALUE_RE.sub("[REDACTED]", text)
+    """Scrub accidental token/key/JWT/Bearer/URL-credential literals from logged strings."""
+    redacted = _URL_CRED_RE.sub(r"\1[REDACTED]@", text)
+    redacted = _BEARER_HEADER_RE.sub(r"\1[REDACTED]", redacted)
+    return _SECRET_VALUE_RE.sub("[REDACTED]", redacted)
 
 
 class _SecretScrubFilter(logging.Filter):

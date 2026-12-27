@@ -1,0 +1,105 @@
+{
+  "executed_at": "2026-12-27T07:32:55.866Z",
+  "email": "g421-e2e-1798356753835@example.com",
+  "total": 16,
+  "passed": 16,
+  "failed": 0,
+  "expected_console_events": [
+    {
+      "text": "Failed to load resource: the server responded with a status of 409 (Conflict)",
+      "url": "http://127.0.0.1:5175/api/checkout/place-order",
+      "expected": true,
+      "reason": "intentional confirmation replay security probe"
+    }
+  ],
+  "http_error_responses": [
+    {
+      "url": "http://127.0.0.1:5175/api/checkout/place-order",
+      "status": 409,
+      "method": "POST",
+      "expected": true
+    }
+  ],
+  "checks": [
+    {
+      "step": "register_and_onboard",
+      "status": "PASS",
+      "detail": "http://127.0.0.1:5175/genie"
+    },
+    {
+      "step": "sonner_toast_desktop_clears_header",
+      "status": "PASS",
+      "detail": "toastTop=72.00, headerBottom=56.00, overlappingControls=none"
+    },
+    {
+      "step": "viewport_1280x720",
+      "status": "PASS",
+      "detail": "{\"overflow\":0,\"clips\":false,\"overlaps\":false}"
+    },
+    {
+      "step": "viewport_1366x768",
+      "status": "PASS",
+      "detail": "{\"overflow\":0,\"clips\":false,\"overlaps\":false}"
+    },
+    {
+      "step": "viewport_1440x900",
+      "status": "PASS",
+      "detail": "{\"overflow\":0,\"clips\":false,\"overlaps\":false}"
+    },
+    {
+      "step": "viewport_mobile_390x844",
+      "status": "PASS",
+      "detail": "{\"overflow\":0,\"clips\":false,\"overlaps\":false}"
+    },
+    {
+      "step": "mobile_composer_placeholder_unclipped",
+      "status": "PASS",
+      "detail": "{\"placeholder\":\"Ask Genie in English, Hindi, or Hinglish...\",\"clientHeight\":62,\"scrollHeight\":62,\"renderedHeight\":64,\"renderedWidth\":254}"
+    },
+    {
+      "step": "sonner_toast_mobile_clears_header",
+      "status": "PASS",
+      "detail": "toastTop=128.00, headerBottom=120.50, overlappingControls=none"
+    },
+    {
+      "step": "login_and_profile_persist",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "step": "discovery_filters_and_menu",
+      "status": "PASS",
+      "detail": "cards=12"
+    },
+    {
+      "step": "cart_checkout_replay_and_nginx_sse_proxy",
+      "status": "PASS",
+      "detail": "{\"addStatus\":201,\"orderId\":\"3caa12b2-b4a7-4a07-b3ab-383c7f41a373\",\"replayStatus\":409,\"proxySseStatus\":200,\"hasPlaced\":true}"
+    },
+    {
+      "step": "order_detail_live_sse_reconnect_terminal",
+      "status": "PASS",
+      "detail": "sse_urls=2"
+    },
+    {
+      "step": "no_token_in_sse_url",
+      "status": "PASS",
+      "detail": "count=2"
+    },
+    {
+      "step": "no_direct_db_or_mcp",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "step": "zero_page_errors",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "step": "zero_console_errors",
+      "status": "PASS",
+      "detail": "expected_http_console=1, unexpected=0"
+    }
+  ]
+}

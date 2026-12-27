@@ -68,7 +68,12 @@ def test_safe_development_and_qa_configurations_pass():
         ({"GENIE_LLM_API_KEY": "replace_with_your_llm_api_key"}, "GENIE_LLM_API_KEY"),
     ],
 )
-def test_unsafe_production_configurations_fail_closed_without_leaking_secrets(overrides, expected_marker):
+def test_unsafe_production_configurations_fail_closed_without_leaking_secrets(
+    overrides, expected_marker, monkeypatch
+):
+    if overrides.get("GENIE_LLM_API_KEY") == "":
+        monkeypatch.delenv("GENIE_LLM_API_KEY", raising=False)
+        monkeypatch.delenv("LLM_API_KEY", raising=False)
     cfg = _valid_prod_settings(**overrides)
     with pytest.raises(ValueError) as exc_info:
         cfg.validate_production_safety()

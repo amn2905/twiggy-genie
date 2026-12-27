@@ -1,13 +1,17 @@
 # Twiggy Genie — Production Completion Progress
 
 - **Updated:** `2026-12-27`
-- **Branch / HEAD / `origin/main`:** `main` @ `35d7d6e` (synced with `origin/main`; uncommitted: `web/Dockerfile`, `qa/results/g4_2/FINAL_RELEASE_READINESS.md`, `qa/results/g4_2_2/`, `qa/results/g4_3/`, `qa/results/production_completion/`)
-- **Overall Classification:** **`CONDITIONALLY READY`** *(stopped at explicit approval boundary — zero deployments, zero prod/dev migrations, zero commits/pushes, zero paid spend).*
+- **Branch / HEAD:** `main` @ `61eb2eb` (working tree holds uncommitted final code-audit fixes, commercial `README.md`, and `qa/results/production_completion/` reports)
+- **Final Code Readiness Decision:** **`CONDITIONALLY READY`** *(0 Critical/High code or container blockers; external LLM/voice/Cursor/pentest & owner infra/migration gates separate).*
 
-| Phase | Tasks Completed | Status | Evidence Path | Blockers | Next Action |
+| Audit Track | Completed Tasks | Status | Evidence Path | Blockers | Next Action |
 | --- | --- | :---: | --- | --- | --- |
-| **G4.3** | Image identity + backend Trivy re-scan; `setuptools 70.3.0` (`pip._vendor/vendor.txt`) proof; LLM/voice/Cursor/pentest prep | **PASS** *(external gates `BLOCKED`/`NOT EXECUTED`)* | `image_identity_and_sbom_report.md`, `external_validation_report.md`, `qa/results/g4_3/` | LLM HTTP `429`, no audio hardware, no `Cursor.exe`, no staging pentest | Approve quota / hardware / pentest window |
-| **G5** | Cost-conscious architecture recommendation, env variable catalog, validator-gap audit (`ORDER_SIM`, `WEATHER`), security rules | **PASS** *(provisioning pending approval)* | `production_infrastructure_report.md`, `docs/G4_2_PRODUCTION_DEPLOYMENT_PLAN.md` | Cloud host, domain/TLS, managed DB/Redis & secret manager unapproved | Owner approves infra stack & env values |
-| **G6** | Fresh DB (`0001→0005` + `g001`, `24` tables), existing DB (`0005→0003→0005`), `pg_dump -Fc` (`231K`) + restore (`120\|3000\|0 orphans`), constraint check (`fk=4\|ck=28\|idx=13`), cleanup, dev DB check | **PASS** | `database_migration_report.md`, `docs/G4_2_DATABASE_RELEASE_RUNBOOK.md` | Dev/prod migration execution requires backup + approval | Approve maintenance window for target DB |
-| **G7** | Staging acceptance matrix & cutover checklist prepared | **BLOCKED** | `staging_deployment_report.md` | No staging infra, registry, TLS, or credentials approved | Provision approved staging & deploy by digest |
-| **G8** | 14-point production release decision report prepared; `production_deployment_report.md` intentionally omitted | **BLOCKED (awaiting approval)** | `FINAL_PRODUCTION_READINESS.md` | Requires G7 + external gates + explicit user authorization | Review decision report & approve next gate |
+| **Config & Logging** | Closed 4 `commerce-api` validator gaps + `COOKIE_SAMESITE=none`; unified JWT/`Bearer`/Gemini/URL-cred log scrubbing | **PASS** | `configuration_guardrails_report.md` | None | Owner supplies prod secrets |
+| **Security & Edge** | Fresh audit + `location /assets/` single `Cache-Control` & 5 security headers + `0` diff secrets + `CLEAN_FRONTEND_BUNDLE` | **PASS** | `security_audit_report.md` | Staging pentest `NOT EXECUTED` | Run authorized staging pentest |
+| **Containers & Deps** | All 4 final images rebuilt & Trivy-scanned (`qa-web` `0C/0H/0M/0L/0U`, 3 backends `0` OS CVEs, `npm=0`, `pip-audit=0`) | **PASS** | `dependency_and_container_report.md`, `image_identity_and_sbom_report.md` | Not pushed to registry | Rebuild `web` w/ prod URLs, push & re-scan |
+| **DB & Migrations** | G6 fresh (`24` tbl), existing (`0005→0003→0005`), `231K` dump+restore, dev DB untouched (`0003`) | **PASS** | `database_code_and_migration_report.md` | Target DB approval | Owner runs backup + `upgrade head` |
+| **Testing & E2E** | `80` API + `24` MCP + `38` Genie + `16` classifier + `19` adversarial + `12` G2 + `12` G3 + `30` Vitest + `16` Playwright | **PASS** *(LLM smoke `429`)* | `regression_and_e2e_report.md` | Gemini HTTP `429` | Provision paid TPM quota |
+| **Performance** | Local benchmarks + Redis login RL `{401: 15, 429: 5}` + Pub/Sub `7.2 ms`; single-worker pool ceiling noted | **PASS** | `performance_report.md` | Multi-replica staging test | Size replicas & pools in prod |
+| **Docs & README** | Complete commercial SaaS `README.md` rewrite; aligned `ARCHITECTURE.md` & `IMPLEMENTATION_PLAN.md` | **PASS** | `documentation_audit_report.md` | Optional `LICENSE` file | Add `LICENSE` if open-sourcing |
+| **External Gates** | Live LLM smoke confirmed `429`; voice/Cursor/pentest checklists preserved | **BLOCKED / NOT EXECUTED** | `external_validation_report.md` | Quota, hardware, `Cursor.exe`, pentest | Owner executes or waives |
+| **Final Verdict** | Full 20-row matrix + Sections A–F + Owner Checklist | **`CONDITIONALLY READY`** | `CODE_READINESS_REPORT.md` | External/infra gates | Owner follows Checklist E |

@@ -1,0 +1,90 @@
+{
+  "executed_at": "2026-12-27T07:32:13Z",
+  "results": [
+    {
+      "name": "health_direct",
+      "url": "http://127.0.0.1:8200/health",
+      "requests": 60,
+      "concurrency": 15,
+      "wall_s": 0.237,
+      "rps": 253.12,
+      "avg_ms": 45.31,
+      "p50_ms": 40.93,
+      "p95_ms": 94.1,
+      "status_codes": {
+        "200": 60
+      }
+    },
+    {
+      "name": "healthz_nginx",
+      "url": "http://127.0.0.1:5175/healthz",
+      "requests": 60,
+      "concurrency": 15,
+      "wall_s": 0.059,
+      "rps": 1016.66,
+      "avg_ms": 10.05,
+      "p50_ms": 9.87,
+      "p95_ms": 15.88,
+      "status_codes": {
+        "200": 60
+      }
+    },
+    {
+      "name": "restaurant_search_api",
+      "url": "http://127.0.0.1:8200/api/restaurants?city=Bengaluru&limit=20",
+      "requests": 40,
+      "concurrency": 10,
+      "wall_s": 0.531,
+      "rps": 75.28,
+      "avg_ms": 123.44,
+      "p50_ms": 125.53,
+      "p95_ms": 173.63,
+      "status_codes": {
+        "200": 40
+      }
+    },
+    {
+      "name": "restaurant_menu_api",
+      "url": "http://127.0.0.1:8200/api/restaurants/R001/menu",
+      "requests": 40,
+      "concurrency": 10,
+      "wall_s": 0.781,
+      "rps": 51.19,
+      "avg_ms": 187.91,
+      "p50_ms": 118.87,
+      "p95_ms": 442.82,
+      "status_codes": {
+        "200": 40
+      }
+    },
+    {
+      "name": "restaurant_search_nginx_proxy",
+      "url": "http://127.0.0.1:5175/api/restaurants?min_rating=4&is_open=true&limit=20",
+      "requests": 40,
+      "concurrency": 10,
+      "wall_s": 0.451,
+      "rps": 88.65,
+      "avg_ms": 106.69,
+      "p50_ms": 107.31,
+      "p95_ms": 134.51,
+      "status_codes": {
+        "200": 40
+      }
+    },
+    {
+      "name": "rate_limit_burst_restaurants",
+      "url": "http://127.0.0.1:8200/api/restaurants?limit=5",
+      "requests": 150,
+      "concurrency": 25,
+      "wall_s": 31.018,
+      "rps": 4.84,
+      "avg_ms": 4173.82,
+      "p50_ms": 320.57,
+      "p95_ms": 10024.22,
+      "status_codes": {
+        "200": 90,
+        "0": 60
+      }
+    }
+  ]
+}

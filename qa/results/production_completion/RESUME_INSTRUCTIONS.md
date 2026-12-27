@@ -1,16 +1,13 @@
-# Resume Instructions — Twiggy Genie Production Completion
+# Resume Instructions — Twiggy Genie Final Audit
 
-Read `qa/results/production_completion/PROGRESS.md` first. Do **not** repeat G4.2, G4.2.1, G4.2.2, G4.3, G5 prep, or G6 disposable rehearsal unless relevant code, Dockerfiles, dependencies, or environment changed.
+Read `qa/results/production_completion/CODE_READINESS_REPORT.md` and `PROGRESS.md` first.
 
-## Current State (`2026-12-27`)
-- **Branch / HEAD:** `main` @ `35d7d6e` (synced with `origin/main`).
-- **Uncommitted changes (preserve):** `web/Dockerfile`, `qa/results/g4_2/FINAL_RELEASE_READINESS.md`, `qa/results/g4_2_2/`, `qa/results/g4_3/`, `qa/results/production_completion/`.
-- **QA stack:** All `6` `twiggy-qa-*` containers stopped; all `5` Docker volumes preserved.
+## Current Verified State (`2026-12-27`)
+- **Branch / HEAD:** `main` @ `61eb2eb` (no commits/pushes/deploys executed).
+- **Modified/new files (preserve for owner review):** `commerce-api/app/core/{config,logging}.py`, `commerce-api/tests/test_production_validator.py`, `mcp-server/app/logging/setup.py`, `genie-agent/app/observability/logging.py`, `genie-agent/tests/test_production_validator.py`, `web/nginx.conf`, `README.md`, `ARCHITECTURE.md`, `docs/IMPLEMENTATION_PLAN.md`, and `qa/results/production_completion/*`.
+- **QA stack:** All `6` `twiggy-qa-*` containers stopped; disposable QA users cleaned (`leftover_qa_users = 0`); all `5` Docker volumes & historical `qa/results/` evidence preserved.
 - **Dev DB (`twiggy_genie`):** `120 | 3000 | 1 | 1 | 0003_group_orders_and_language` (untouched).
-- **Pending owner approvals:** See `FINAL_PRODUCTION_READINESS.md` §3.
 
-## First Incomplete Tasks on Resumption
-1. Once owner commits hygiene + `web/Dockerfile`, optionally run `git rm --cached web/test-results/.last-run.json` and harden `commerce-api`'s `validate_production_safety()` (`WEATHER_ENABLED`, `LOG_LEVEL=DEBUG`, localhost `DATABASE_URL`, `http://` CORS).
-2. Once owner approves LLM quota → run `python -m evaluations.run_eval --start-id 40 --end-id 40 --retries 2 --retry-wait 65` + live Playwright Journey D (EN & Hinglish).
-3. Once owner approves staging infra (G7) → push images to private registry, rebuild `web` with staging `VITE_*` URLs, re-run Trivy on registry digests, execute `0004`/`0005` on staging after verified backup, run 21-item staging acceptance + authorized pentest (`qa/results/g4_3/pentest_scope.md`).
-4. Request explicit G8 production approval using `FINAL_PRODUCTION_READINESS.md`, then execute deploy and create `production_deployment_report.md`.
+## Next Actions (Owner-Managed)
+1. Review & commit working tree (optionally `git rm --cached web/test-results/.last-run.json`).
+2. Follow **Checklist E** in `CODE_READINESS_REPORT.md` to provision staging/production infrastructure, push digest-pinned images (rebuilding `web` with prod `VITE_*` URLs), execute `0004`/`0005` migrations after verified backup, and close external gates (live LLM Intent #40 / Journey D, physical voice, Cursor if required, authorized staging pentest).

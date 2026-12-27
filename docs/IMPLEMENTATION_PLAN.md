@@ -9,7 +9,7 @@
 
 ## Phase 1 — Commerce API Foundation, Docker PostgreSQL 18.6 & Dataset Seeding
 - **Deliverables:**
-  - `docker-compose.yml` running **PostgreSQL 18.6** (named volume, healthcheck) + `commerce-api` (`python:3.12-slim` image, Neon-compatible `DATABASE_URL`).
+  - `docker-compose.yml` running **PostgreSQL 18.6** (named volume, healthcheck) + `commerce-api` (`python:3.12-alpine` image, Neon-compatible `DATABASE_URL`).
   - `commerce-api/` modular FastAPI layout (`routes`, `models`, `schemas`, `services`, `auth`, `middleware`, `config`, `utils`).
   - SQLAlchemy 2.0 models + Alembic initial migration covering all 11 tables in [DATABASE_DESIGN.md](DATABASE_DESIGN.md).
   - Argon2id password hashing (`argon2-cffi`), JWT issuance/validation, revocable SHA-256-hashed `mcp_tokens` CRUD, user signup/login/profile endpoints.

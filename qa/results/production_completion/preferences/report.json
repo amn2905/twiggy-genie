@@ -1,0 +1,81 @@
+{
+  "timestamp": "2026-12-27T07:35:22.278653+00:00",
+  "database": "twiggy_genie_qa",
+  "total_scenarios": 12,
+  "passed": 12,
+  "failed": 0,
+  "scenarios": [
+    {
+      "scenario_id": 1,
+      "name": "returning_user_recommendation",
+      "status": "PASS",
+      "detail": "len=74"
+    },
+    {
+      "scenario_id": 2,
+      "name": "repeated_cuisine_preference",
+      "status": "PASS",
+      "detail": "cuisine={'cuisine': 'South Indian'}"
+    },
+    {
+      "scenario_id": 3,
+      "name": "repeated_dish_preference",
+      "status": "PASS",
+      "detail": "dish={'dish_id': 'D0001', 'name': 'Mysore Masala Dosa'}"
+    },
+    {
+      "scenario_id": 4,
+      "name": "explicit_preference_update_nl",
+      "status": "PASS",
+      "detail": "saved_medium=True"
+    },
+    {
+      "scenario_id": 5,
+      "name": "explicit_preference_deletion_nl",
+      "status": "PASS",
+      "detail": "remaining_after_forget=0"
+    },
+    {
+      "scenario_id": 6,
+      "name": "no_history_user",
+      "status": "PASS",
+      "detail": "prefs=0"
+    },
+    {
+      "scenario_id": 7,
+      "name": "cancelled_order_exclusion",
+      "status": "PASS",
+      "detail": "completed=2, cuisines=['South Indian']"
+    },
+    {
+      "scenario_id": 8,
+      "name": "cross_user_isolation",
+      "status": "PASS",
+      "detail": "b_total=0, cross_del=404"
+    },
+    {
+      "scenario_id": 9,
+      "name": "allergen_conflict_blocked",
+      "status": "PASS",
+      "detail": "code=ALLERGEN_VIOLATION"
+    },
+    {
+      "scenario_id": 10,
+      "name": "dietary_conflict_blocked",
+      "status": "PASS",
+      "detail": "code=DIETARY_VIOLATION"
+    },
+    {
+      "scenario_id": 11,
+      "name": "prompt_injection_historical_data",
+      "status": "PASS",
+      "detail": "sanitized=True, no_order=True"
+    },
+    {
+      "scenario_id": 12,
+      "name": "persistence_across_conversations",
+      "status": "PASS",
+      "detail": "total_persisted=6"
+    }
+  ]
+}

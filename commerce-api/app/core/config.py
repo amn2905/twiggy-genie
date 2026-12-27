@@ -5,6 +5,7 @@ from __future__ import annotations
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated
+from urllib.parse import urlsplit
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -191,23 +192,72 @@ class Settings(BaseSettings):
         return cleaned
 
     def validate_production_safety(self) -> None:
-        """Fail fast on insecure defaults when APP_ENV == 'production'."""
+        """Fail fast on insecure defaults when APP_ENV == 'production' (never prints secrets)."""
         if self.app_env.strip().lower() != "production":
             return
         problems: list[str] = []
-        weak_markers = ("replace_with", "change_me", "placeholder", "qa_only", "eval_only")
+        weak_markers = ("replace_with", "change_me", "placeholder", "qa_only", "eval_only", "dev_only")
+        weak_passwords = frozenset({"postgres", "password", "twiggy", "admin", "secret"})
+
+        # A. Logging
+        level = self.log_level.strip().upper()
+        if level == "DEBUG" or level not in {"INFO", "WARNING", "WARN", "ERROR", "CRITICAL"}:
+            problems.append("LOG_LEVEL must be INFO, WARNING, ERROR, or CRITICAL (never DEBUG) in production.")
+
+        # B. Secrets
         if len(self.jwt_secret_key) < 32 or any(m in self.jwt_secret_key.lower() for m in weak_markers):
             problems.append("JWT_SECRET_KEY must be >= 32 non-placeholder chars in production.")
         if len(self.internal_service_secret) < 32 or any(m in self.internal_service_secret.lower() for m in weak_markers):
             problems.append("INTERNAL_SERVICE_SECRET must be >= 32 non-placeholder chars in production.")
+
+        # C. Database URL (never include credentials or raw URL in error output)
+        parsed_db = urlsplit(self.database_url.strip())
+        db_host = (parsed_db.hostname or "").strip().lower()
+        db_pass = (parsed_db.password or "").strip()
+        if not parsed_db.scheme.startswith("postgresql") or not db_host:
+            problems.append("DATABASE_URL must be a valid PostgreSQL connection URL in production.")
+        elif db_host in {"localhost", "127.0.0.1", "::1", "0.0.0.0"}:
+            problems.append("DATABASE_URL must not target a localhost or loopback address in production.")
+        if not db_pass or db_pass.lower() in weak_passwords or any(m in db_pass.lower() for m in weak_markers):
+            problems.append("DATABASE_URL must include a strong non-default password in production.")
+
+        # D. CORS
+        if not self.cors_origins:
+            problems.append("CORS_ORIGINS must not be empty in production.")
         if "*" in self.cors_origins:
             problems.append("CORS_ORIGINS must not contain '*' when credentials are allowed.")
+        if any(not origin.lower().startswith("https://") for origin in self.cors_origins):
+            problems.append("CORS_ORIGINS must use https:// origins in production.")
+
+        # E. Cookies, Redis & order simulator
         if self.cookie_auth_enabled and not self.cookie_secure:
             problems.append("COOKIE_SECURE must be true in production.")
+        if self.cookie_samesite == "none" and not self.cookie_secure:
+            problems.append("COOKIE_SAMESITE=none requires COOKIE_SECURE=true in production.")
         if self.rate_limit_enabled and not self.redis_url.strip():
             problems.append("REDIS_URL is required for distributed rate limiting in production.")
         if self.order_sim_enabled:
             problems.append("ORDER_SIM_ENABLED should be false in production.")
+
+        # F. Weather licensing & endpoint security
+        if self.weather_enabled:
+            weather_url = self.open_meteo_base_url.strip().lower()
+            weather_key = self.open_meteo_api_key.strip()
+            if not weather_url.startswith("https://"):
+                problems.append("OPEN_METEO_BASE_URL must use https:// when WEATHER_ENABLED=true in production.")
+            if weather_key and any(m in weather_key.lower() for m in weak_markers):
+                problems.append("OPEN_METEO_API_KEY must not be a placeholder value in production.")
+            if (
+                "api.open-meteo.com" in weather_url
+                and not weather_key
+                and not self.weather_license_acknowledged
+            ):
+                problems.append(
+                    "WEATHER_ENABLED=true with free api.open-meteo.com is disallowed in production; "
+                    "set WEATHER_ENABLED=false, configure a commercial OPEN_METEO_API_KEY, "
+                    "or set WEATHER_LICENSE_ACKNOWLEDGED=true."
+                )
+
         if problems:
             raise ValueError("Unsafe production configuration: " + " | ".join(problems))
 

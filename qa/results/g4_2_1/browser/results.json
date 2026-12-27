@@ -1,6 +1,6 @@
 {
-  "executed_at": "2026-12-27T07:03:04.292Z",
-  "email": "g421-e2e-1798354962440@example.com",
+  "executed_at": "2026-12-27T07:30:41.338Z",
+  "email": "g421-e2e-1798356618192@example.com",
   "total": 16,
   "passed": 16,
   "failed": 0,
@@ -74,7 +74,7 @@
     {
       "step": "cart_checkout_replay_and_nginx_sse_proxy",
       "status": "PASS",
-      "detail": "{\"addStatus\":201,\"orderId\":\"d5955e63-2f85-4cd2-8ef4-bb88524ccc64\",\"replayStatus\":409,\"proxySseStatus\":200,\"hasPlaced\":true}"
+      "detail": "{\"addStatus\":201,\"orderId\":\"b02a7e4a-d986-41b4-91b2-37d59ecb9008\",\"replayStatus\":409,\"proxySseStatus\":200,\"hasPlaced\":true}"
     },
     {
       "step": "order_detail_live_sse_reconnect_terminal",
