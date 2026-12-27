@@ -142,6 +142,9 @@ class Settings(BaseSettings):
     order_sse_max_conns_per_user: int = Field(
         default=10, alias="ORDER_SSE_MAX_CONNS_PER_USER", ge=1, le=50
     )
+    order_sse_lease_seconds: int = Field(
+        default=45, alias="ORDER_SSE_LEASE_SECONDS", ge=5, le=300
+    )
     order_event_retention_days: int = Field(
         default=30, alias="ORDER_EVENT_RETENTION_DAYS", ge=1, le=365
     )

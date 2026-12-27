@@ -23,6 +23,7 @@ from app.services.commerce_client import CommerceApiClient
 def create_app(settings: Settings | None = None) -> Starlette:
     """Assemble Starlette host app mounting the official FastMCP Streamable HTTP app."""
     cfg = settings or get_settings()
+    cfg.validate_production_safety()
     configure_logging(cfg.log_level)
 
     http_client = httpx.AsyncClient()

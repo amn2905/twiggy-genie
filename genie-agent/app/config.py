@@ -240,6 +240,47 @@ class Settings(BaseSettings):
             return [str(item).strip() for item in value if str(item).strip()]
         return []
 
+    def validate_production_safety(self) -> None:
+        """Fail closed on unsafe defaults when APP_ENV == 'production' (never prints secrets)."""
+        if self.app_env.strip().lower() != "production":
+            return
+        from cryptography.fernet import Fernet
+
+        problems: list[str] = []
+        weak_markers = ("replace_with", "change_me", "placeholder", "qa_only", "eval_only", "dev_only")
+        if self.log_level.strip().upper() == "DEBUG":
+            problems.append("LOG_LEVEL must not be DEBUG in production.")
+        enc = self.encryption_key.strip()
+        if not enc or any(m in enc.lower() for m in weak_markers):
+            problems.append("GENIE_ENCRYPTION_KEY must be a valid non-placeholder Fernet key in production.")
+        else:
+            try:
+                Fernet(enc.encode("utf-8"))
+            except Exception:
+                problems.append("GENIE_ENCRYPTION_KEY is not a valid Fernet key.")
+        db_low = self.database_url.strip().lower()
+        if not db_low or any(m in db_low for m in ("change_me", "qa_only", "eval_only", "localhost", "127.0.0.1")):
+            problems.append("GENIE_DATABASE_URL must be a non-localhost non-default database URL in production.")
+        for label, url_val in (
+            ("COMMERCE_API_BASE_URL", self.commerce_api_base_url),
+            ("MCP_SERVER_URL", self.mcp_server_url),
+        ):
+            u = url_val.strip().lower()
+            if not u.startswith(("http://", "https://")) or "localhost" in u or "127.0.0.1" in u:
+                problems.append(f"{label} must be a non-localhost http(s) URL in production.")
+        if not self.cors_origins:
+            problems.append("GENIE_CORS_ORIGINS must not be empty in production.")
+        if "*" in self.cors_origins:
+            problems.append("GENIE_CORS_ORIGINS must not contain '*' when credentials are allowed.")
+        if any(not o.lower().startswith("https://") for o in self.cors_origins):
+            problems.append("GENIE_CORS_ORIGINS must use https:// origins in production.")
+        if not self.redis_url.strip():
+            problems.append("REDIS_URL is required for distributed rate limiting in production.")
+        if not self.llm_configured:
+            problems.append("GENIE_LLM_API_KEY, GENIE_LLM_MODEL, and GENIE_LLM_BASE_URL must be configured in production.")
+        if problems:
+            raise ValueError("Unsafe Genie Agent production configuration: " + " | ".join(problems))
+
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:

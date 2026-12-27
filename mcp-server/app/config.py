@@ -68,6 +68,37 @@ class Settings(BaseSettings):
     def _upper_log_level(cls, value: str) -> str:
         return value.strip().upper()
 
+    def validate_production_safety(self) -> None:
+        """Fail closed on unsafe defaults when APP_ENV == 'production' (never prints secrets)."""
+        if self.app_env.strip().lower() != "production":
+            return
+        problems: list[str] = []
+        weak_markers = ("replace_with", "change_me", "placeholder", "qa_only", "eval_only", "dev_only")
+        sec = self.internal_service_secret.strip()
+        if len(sec) < 32 or any(m in sec.lower() for m in weak_markers):
+            problems.append("INTERNAL_SERVICE_SECRET must be >= 32 non-placeholder chars in production.")
+        if self.log_level.strip().upper() == "DEBUG":
+            problems.append("LOG_LEVEL must not be DEBUG in production.")
+        api_url = self.commerce_api_base_url.strip().lower()
+        if not api_url.startswith(("http://", "https://")) or "localhost" in api_url or "127.0.0.1" in api_url:
+            problems.append("COMMERCE_API_BASE_URL must be a non-localhost http(s) URL in production.")
+        if not self.cors_origins:
+            problems.append("MCP_CORS_ORIGINS must not be empty in production.")
+        if "*" in self.cors_origins:
+            problems.append("MCP_CORS_ORIGINS must not contain '*' when credentials are allowed.")
+        if any(not o.lower().startswith("https://") for o in self.cors_origins):
+            problems.append("MCP_CORS_ORIGINS must use https:// origins in production.")
+        if not self.enable_dns_rebinding_protection:
+            problems.append("MCP_ENABLE_DNS_REBINDING_PROTECTION must be true in production.")
+        if not self.allowed_hosts:
+            problems.append("MCP_ALLOWED_HOSTS must not be empty in production.")
+        if any(h == "*" or h.startswith(("localhost", "127.0.0.1", "[::1]")) for h in self.allowed_hosts):
+            problems.append("MCP_ALLOWED_HOSTS must pin production hostnames (no '*' or localhost).")
+        if not self.redis_url.strip():
+            problems.append("REDIS_URL is required for distributed rate limiting in production.")
+        if problems:
+            raise ValueError("Unsafe MCP production configuration: " + " | ".join(problems))
+
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:

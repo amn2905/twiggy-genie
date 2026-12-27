@@ -33,6 +33,39 @@ def _verify_eval_db_identity(db_url: str) -> dict[str, Any]:
         eng.dispose()
 
 
+def classify_infra_exception(exc: Exception) -> tuple[str, str]:
+    """Classify transport/runtime exceptions into honest (reason, error_category) pairs."""
+    if isinstance(exc, (httpx.TimeoutException, TimeoutError)):
+        return "REQUEST_TIMEOUT", "TIMEOUT"
+    if isinstance(exc, (httpx.ConnectError, ConnectionError)):
+        return "NETWORK_CONNECTION_ERROR", "NETWORK_CONNECTION"
+    if isinstance(exc, httpx.HTTPStatusError):
+        code = exc.response.status_code
+        if code == 429:
+            return "PROVIDER_RATE_LIMITED", "PROVIDER_RATE_LIMIT"
+        if code in {401, 403}:
+            return "PROVIDER_AUTH_ERROR", "PROVIDER_AUTH"
+        if code in {502, 503, 504}:
+            return "SERVICE_UNAVAILABLE", "SERVICE_UNAVAILABLE"
+    return "UNEXPECTED_INTERNAL_ERROR", "UNEXPECTED_INTERNAL"
+
+
+def classify_sse_error_event(error_code: str | None) -> tuple[str, str] | None:
+    """Map known SSE error codes to non-functional (reason, error_category) pairs."""
+    code = (error_code or "").upper()
+    if code in {"LLM_RATE_LIMITED", "RATE_LIMITED"}:
+        return "PROVIDER_RATE_LIMITED", "PROVIDER_RATE_LIMIT"
+    if code == "LLM_QUOTA_EXHAUSTED":
+        return "PROVIDER_QUOTA_EXHAUSTED", "PROVIDER_RATE_LIMIT"
+    if code in {"LLM_AUTH_ERROR", "INVALID_API_KEY"}:
+        return "PROVIDER_AUTH_ERROR", "PROVIDER_AUTH"
+    if code in {"LLM_TIMEOUT", "REQUEST_TIMEOUT"}:
+        return "REQUEST_TIMEOUT", "TIMEOUT"
+    if code in {"LLM_PROVIDER_UNAVAILABLE", "SERVICE_UNAVAILABLE", "MCP_UNAVAILABLE"}:
+        return "SERVICE_UNAVAILABLE", "SERVICE_UNAVAILABLE"
+    return None
+
+
 def _read_user_db_state(db_url: str, user_id: str, conversation_id: str | None) -> tuple[list[dict], list[dict], list[dict]]:
     eng = create_engine(db_url, pool_pre_ping=True)
     try:
@@ -248,6 +281,7 @@ def _evaluate_single_intent(
             final_total_inr = None
             first_delta_ms = None
             hit_rate_limit = False
+            error_category: str | None = None
 
             for name, data in sse_events:
                 if name == "conversation.created" and data.get("conversation_id"):
@@ -264,8 +298,15 @@ def _evaluate_single_intent(
                         output_tokens = int(usage["output_tokens"])
                 elif name == "order.preview" and isinstance(data.get("final_total_inr"), int):
                     final_total_inr = int(data["final_total_inr"])
-                elif name == "error" and data.get("code") == "LLM_RATE_LIMITED":
-                    hit_rate_limit = True
+                elif name == "error":
+                    mapped = classify_sse_error_event(str(data.get("code") or ""))
+                    if mapped is not None:
+                        reason_key, cat_key = mapped
+                        if reason_key == "PROVIDER_RATE_LIMITED":
+                            hit_rate_limit = True
+                        else:
+                            blocked_reason = reason_key
+                            error_category = cat_key
             assistant_text = "".join(deltas)
 
             cart_items, orders, tool_events = _read_user_db_state(config.eval_db_url, user.user_id, conv_id)
@@ -283,6 +324,7 @@ def _evaluate_single_intent(
             if hit_rate_limit:
                 rate_limit_retries_hit += 1
                 blocked_reason = "PROVIDER_RATE_LIMITED"
+                error_category = "PROVIDER_RATE_LIMIT"
             break
 
         violations = evaluate_constraints(
@@ -302,21 +344,22 @@ def _evaluate_single_intent(
             db_orders=orders,
             violations=violations,
         )
+        if outcome.status == "FAIL" and error_category is None:
+            error_category = "ASSERTION_FAILURE"
     except Exception as exc:
+        reason_key, error_category = classify_infra_exception(exc)
         violations = evaluate_constraints(
             intent, db_cart_items=[], db_orders=[], tool_events=[], final_total_inr=None
         )
         outcome = evaluate_task_success(
             intent,
-            blocked_reason=None,
-            sse_events=[("error", {"message": type(exc).__name__})],
+            blocked_reason=reason_key,
+            sse_events=[("error", {"message": type(exc).__name__, "code": reason_key})],
             assistant_text="",
             db_cart_items=[],
             db_orders=[],
             violations=violations,
         )
-        if outcome.status != "FAIL":
-            pass
         assistant_text = f"[runner_exception: {type(exc).__name__}]"
     finally:
         if user is not None:
@@ -337,6 +380,7 @@ def _evaluate_single_intent(
         "requires_llm": intent.requires_llm,
         "status": outcome.status,
         "reason": outcome.reason,
+        "error_category": error_category,
         "failed_assertions": list(outcome.failed_assertions),
         "assistant_text": assistant_text[:500],
         "tool_events": tool_events,

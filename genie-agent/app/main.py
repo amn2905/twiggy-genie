@@ -64,6 +64,7 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     cfg = settings or get_settings()
+    cfg.validate_production_safety()
     configure_logging(cfg.log_level)
 
     override_engine = create_genie_engine(cfg.database_url) if settings is not None else None

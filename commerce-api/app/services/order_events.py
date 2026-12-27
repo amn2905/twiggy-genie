@@ -19,6 +19,7 @@ import json
 import logging
 import re
 import threading
+import time
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -175,36 +176,210 @@ def format_sse_frame(event_type: str, event_id: str, data: dict[str, Any]) -> st
     return f"id: {event_id}\nevent: {event_type}\ndata: {payload}\n\n"
 
 
+SSE_SLOTS_KEY_PREFIX = "twiggy:sse:conns"
+
+# Atomic Redis Lua scripts for distributed, ownership-aware, lease-backed SSE connection limits.
+_LUA_ACQUIRE_SSE_SLOT = """
+redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', ARGV[1])
+local count = redis.call('ZCARD', KEYS[1])
+if count >= tonumber(ARGV[2]) then
+  return {0, count}
+end
+redis.call('ZADD', KEYS[1], tonumber(ARGV[3]), ARGV[4])
+redis.call('PEXPIRE', KEYS[1], tonumber(ARGV[5]))
+return {1, count + 1}
+"""
+
+_LUA_RENEW_SSE_SLOT = """
+local updated = redis.call('ZADD', KEYS[1], 'XX', tonumber(ARGV[1]), ARGV[2])
+if updated ~= nil then
+  redis.call('PEXPIRE', KEYS[1], tonumber(ARGV[3]))
+end
+return updated
+"""
+
+_LUA_RELEASE_SSE_SLOT = """
+return redis.call('ZREM', KEYS[1], ARGV[1])
+"""
+
+
 class OrderEventBroker:
-    """Process-local bounded fan-out bus optionally bridged via Redis Pub/Sub."""
+    """Process-local bounded fan-out bus with Redis Pub/Sub and distributed ZSET SSE leases."""
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._subscribers: dict[str, list[tuple[asyncio.AbstractEventLoop, asyncio.Queue[dict[str, Any]]]]] = {}
-        self._active_per_user: dict[str, int] = {}
+        self._local_leases: dict[str, dict[str, float]] = {}
+        self._legacy_conn_stack: dict[str, list[str]] = {}
         self._redis_url: str = ""
         self._pub_redis = None
+        self._slot_redis = None
         self._sub_task: asyncio.Task[None] | None = None
         self._stop_event: asyncio.Event | None = None
 
     def configure_redis(self, redis_url: str) -> None:
         self._redis_url = (redis_url or "").strip()
+        self._slot_redis = None
 
-    def try_acquire_user_slot(self, user_id: str, limit: int) -> bool:
+    def _get_slot_redis(self):
+        if not self._redis_url:
+            return None
+        if self._slot_redis is not None:
+            return self._slot_redis
+        try:
+            import redis
+
+            self._slot_redis = redis.Redis.from_url(
+                self._redis_url,
+                socket_connect_timeout=0.5,
+                socket_timeout=0.5,
+            )
+            return self._slot_redis
+        except Exception as exc:
+            logger.warning(
+                "order_sse_limit_redis_init_failed",
+                extra={"extra_fields": {"error_type": type(exc).__name__}},
+            )
+            return None
+
+    def _slot_key(self, user_id: str) -> str:
+        return f"{SSE_SLOTS_KEY_PREFIX}:{user_id}"
+
+    def acquire_user_slot(
+        self,
+        user_id: str,
+        limit: int,
+        *,
+        lease_seconds: int = 45,
+        conn_id: str | None = None,
+    ) -> str | None:
+        """Atomically acquire a leased per-user SSE slot (Redis ZSET first, local fallback).
+
+        Returns the unique `conn_id` lease token on success, or `None` if limit is reached.
+        """
+        cid = conn_id or f"sse_{uuid.uuid4().hex}"
+        lease_ms = max(5000, int(lease_seconds) * 1000)
+        set_ttl_ms = lease_ms * 2
+        now_ms = int(time.time() * 1000)
+        expire_ms = now_ms + lease_ms
+
+        r_cli = self._get_slot_redis()
+        if r_cli is not None:
+            try:
+                res = r_cli.eval(
+                    _LUA_ACQUIRE_SSE_SLOT,
+                    1,
+                    self._slot_key(user_id),
+                    now_ms,
+                    int(limit),
+                    expire_ms,
+                    cid,
+                    set_ttl_ms,
+                )
+                return cid if int(res[0]) == 1 else None
+            except Exception as exc:
+                logger.warning(
+                    "order_sse_limit_redis_fallback",
+                    extra={"extra_fields": {"op": "acquire", "error_type": type(exc).__name__}},
+                )
+
+        now_mono = time.monotonic()
         with self._lock:
-            cur = self._active_per_user.get(user_id, 0)
-            if cur >= limit:
+            leases = self._local_leases.setdefault(user_id, {})
+            expired = [k for k, exp in leases.items() if exp <= now_mono]
+            for k in expired:
+                leases.pop(k, None)
+            if len(leases) >= limit:
+                return None
+            leases[cid] = now_mono + float(max(5, lease_seconds))
+            return cid
+
+    def renew_user_slot(self, user_id: str, conn_id: str, *, lease_seconds: int = 45) -> bool:
+        """Extend an active lease on heartbeat; returns False if slot is no longer present."""
+        if not conn_id:
+            return False
+        lease_ms = max(5000, int(lease_seconds) * 1000)
+        set_ttl_ms = lease_ms * 2
+        expire_ms = int(time.time() * 1000) + lease_ms
+
+        r_cli = self._get_slot_redis()
+        if r_cli is not None:
+            try:
+                r_cli.eval(
+                    _LUA_RENEW_SSE_SLOT,
+                    1,
+                    self._slot_key(user_id),
+                    expire_ms,
+                    conn_id,
+                    set_ttl_ms,
+                )
+                return True
+            except Exception as exc:
+                logger.warning(
+                    "order_sse_limit_redis_fallback",
+                    extra={"extra_fields": {"op": "renew", "error_type": type(exc).__name__}},
+                )
+
+        with self._lock:
+            leases = self._local_leases.get(user_id)
+            if not leases or conn_id not in leases:
                 return False
-            self._active_per_user[user_id] = cur + 1
+            leases[conn_id] = time.monotonic() + float(max(5, lease_seconds))
             return True
 
-    def release_user_slot(self, user_id: str) -> None:
+    def try_acquire_user_slot(self, user_id: str, limit: int, *, lease_seconds: int = 45) -> bool:
+        """Backward-compatible boolean wrapper around `acquire_user_slot`."""
+        cid = self.acquire_user_slot(user_id, limit, lease_seconds=lease_seconds)
+        if cid is None:
+            return False
         with self._lock:
-            cur = self._active_per_user.get(user_id, 0)
-            if cur <= 1:
-                self._active_per_user.pop(user_id, None)
-            else:
-                self._active_per_user[user_id] = cur - 1
+            self._legacy_conn_stack.setdefault(user_id, []).append(cid)
+        return True
+
+    def release_user_slot(self, user_id: str, conn_id: str | None = None) -> None:
+        """Ownership-aware idempotent slot release (duplicate release is a safe no-op)."""
+        cid = conn_id
+        if cid is None:
+            with self._lock:
+                stack = self._legacy_conn_stack.get(user_id)
+                if stack:
+                    cid = stack.pop()
+                    if not stack:
+                        self._legacy_conn_stack.pop(user_id, None)
+        if not cid:
+            return
+
+        r_cli = self._get_slot_redis()
+        if r_cli is not None:
+            try:
+                r_cli.eval(_LUA_RELEASE_SSE_SLOT, 1, self._slot_key(user_id), cid)
+            except Exception as exc:
+                logger.warning(
+                    "order_sse_limit_redis_fallback",
+                    extra={"extra_fields": {"op": "release", "error_type": type(exc).__name__}},
+                )
+
+        with self._lock:
+            leases = self._local_leases.get(user_id)
+            if leases is not None:
+                leases.pop(cid, None)
+                if not leases:
+                    self._local_leases.pop(user_id, None)
+
+    def active_user_slot_count(self, user_id: str) -> int:
+        """Return active non-expired lease count for diagnostics/tests."""
+        r_cli = self._get_slot_redis()
+        if r_cli is not None:
+            try:
+                now_ms = int(time.time() * 1000)
+                r_cli.zremrangebyscore(self._slot_key(user_id), "-inf", now_ms)
+                return int(r_cli.zcard(self._slot_key(user_id)))
+            except Exception:
+                pass
+        now_mono = time.monotonic()
+        with self._lock:
+            leases = self._local_leases.get(user_id, {})
+            return sum(1 for exp in leases.values() if exp > now_mono)
 
     def active_connections(self) -> int:
         with self._lock:
