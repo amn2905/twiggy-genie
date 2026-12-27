@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Clock, Cloud, CloudRain, RefreshCw, Sun, Thermometer } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useAuthStore } from "@/stores/authStore";
 import { suggestionsApi } from "@/lib/api/suggestions";
 import { formatInr } from "@/lib/utils";
 
@@ -18,9 +19,11 @@ export function ContextualSuggestionsPanel({
 }: {
   onAskGenie: (prompt: string) => void;
 }) {
+  const user = useAuthStore((s) => s.user);
   const query = useQuery({
     queryKey: ["genie-suggestions"],
     queryFn: () => suggestionsApi.get(4),
+    enabled: Boolean(user),
     staleTime: 5 * 60_000,
     retry: 0,
   });

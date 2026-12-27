@@ -43,6 +43,13 @@ dist/
 *.tsbuildinfo
 npm-debug.log*
 
+# Playwright generated artifacts
+web/test-results/
+web/playwright-report/
+test-results/
+playwright-report/
+blob-report/
+
 # Raw datasets & archives (do not redistribute without explicit permission)
 data/raw/
 data/raw/*.zip

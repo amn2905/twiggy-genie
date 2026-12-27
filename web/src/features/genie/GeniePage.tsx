@@ -207,11 +207,13 @@ export function GeniePage() {
   const conversationsQuery = useQuery({
     queryKey: ["genie-conversations"],
     queryFn: genieApi.listConversations,
+    enabled: Boolean(user),
   });
 
   const cartQuery = useQuery({
     queryKey: ["cart"],
     queryFn: cartApi.get,
+    enabled: Boolean(user),
   });
 
   const cartCount = (cartQuery.data?.items ?? []).reduce((s, i) => s + i.quantity, 0);
@@ -792,6 +794,7 @@ export function GeniePage() {
     } catch {
       // Ignore already expired token
     }
+    await qc.cancelQueries();
     clearSession();
     resetForNewChat();
     qc.clear();
@@ -1245,10 +1248,10 @@ export function GeniePage() {
                     sendMessage(draft);
                   }
                 }}
-                placeholder="Ask Genie in English, Hindi, or Hinglish—or tap the mic to speak..."
+                placeholder="Ask Genie in English, Hindi, or Hinglish..."
                 aria-label="Message Genie"
                 rows={1}
-                className="max-h-32 resize-none"
+                className="min-h-[64px] max-h-32 resize-none leading-5 sm:min-h-[44px]"
                 disabled={isStreaming}
               />
               {isStreaming ? (

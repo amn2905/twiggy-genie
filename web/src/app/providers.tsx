@@ -55,8 +55,8 @@ export function AppProviders({ children }: { children: ReactNode }) {
       <SessionHydrator>{children}</SessionHydrator>
       <Toaster
         position="top-right"
-        offset={{ top: 68, right: 16 }}
-        mobileOffset={{ top: 68, left: 16, right: 16 }}
+        offset={{ top: 72, right: 16 }}
+        mobileOffset={{ top: 128, left: 16, right: 16 }}
         richColors
         toastOptions={{
           className: "rounded-xl font-sans",

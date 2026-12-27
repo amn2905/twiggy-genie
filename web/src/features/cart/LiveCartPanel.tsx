@@ -23,6 +23,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { cartApi } from "@/lib/api/restaurants";
 import { ApiClientError } from "@/lib/api/client";
 import { useGenieStore } from "@/stores/genieStore";
+import { useAuthStore } from "@/stores/authStore";
 import { formatInr } from "@/lib/utils";
 
 export function LiveCartPanel({
@@ -37,9 +38,11 @@ export function LiveCartPanel({
   const setCartStaleNotice = useGenieStore((s) => s.setCartStaleNotice);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
 
+  const user = useAuthStore((s) => s.user);
   const cartQuery = useQuery({
     queryKey: ["cart"],
     queryFn: cartApi.get,
+    enabled: Boolean(user),
   });
 
   const markPreviewStaleIfNeeded = () => {
