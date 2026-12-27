@@ -1,7 +1,7 @@
 {
-  "timestamp": "2026-12-27T02:30:43Z",
+  "timestamp": "2026-12-27T07:55:50Z",
   "mcp_protocol_version": "2025-11-25",
-  "llm_adversarial_prompts_status": "configured",
+  "llm_adversarial_prompts_status": "skipped_no_llm_key",
   "total_checks": 19,
   "passed_checks": 19,
   "failed_checks": 0,

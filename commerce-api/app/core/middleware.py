@@ -7,6 +7,7 @@ import re
 import time
 import uuid
 
+import anyio
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
@@ -98,7 +99,14 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
                     bucket, limit = rule
                     auth_hdr = request.headers.get("authorization", "")
                     ident = f"{_client_ip(request)}:{auth_hdr[:24]}" if auth_hdr else _client_ip(request)
-                    rl = self._limiter.check(bucket=bucket, identifier=ident, limit=limit, window_seconds=60)
+                    rl = await anyio.to_thread.run_sync(
+                        lambda: self._limiter.check(
+                            bucket=bucket,
+                            identifier=ident,
+                            limit=limit,
+                            window_seconds=60,
+                        )
+                    )
                     if not rl.allowed:
                         resp = JSONResponse(
                             status_code=429,

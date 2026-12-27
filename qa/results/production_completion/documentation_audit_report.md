@@ -1,19 +1,20 @@
 # Documentation Audit & Commercial README Report
 
 - **Audit date:** `2026-12-27`
+- **Base commit:** `d9db22f` (+ uncommitted closure updates)
 - **Status:** **PASS**
 
 ## 1. Updates Completed
+- **`README.md` (minimal targeted update — commercial SaaS rewrite already verified in `d9db22f`):** Updated the Configuration Reference table with `COMMERCE_UVICORN_WORKERS`, `MCP_UVICORN_WORKERS`, `GENIE_UVICORN_WORKERS`, `DB_POOL_SIZE`, `DB_MAX_OVERFLOW`, `DB_POOL_TIMEOUT_SECONDS`, `GENIE_DB_POOL_SIZE`, `GENIE_DB_MAX_OVERFLOW`, `GENIE_DB_POOL_TIMEOUT_SECONDS`, and `REDIS_MAX_CONNECTIONS`, and linked [PERFORMANCE_CONFIGURATION_GUIDE.md](PERFORMANCE_CONFIGURATION_GUIDE.md).
+- **`.env.example`:** Documented all new worker, DB pool timeout, and Redis pool sizing variables with safe local defaults.
+- **New operational runbooks created in `qa/results/production_completion/`:**
+  - [FINAL_CODE_VERIFICATION_REPORT.md](FINAL_CODE_VERIFICATION_REPORT.md)
+  - [OWNER_DEPLOYMENT_CHECKLIST.md](OWNER_DEPLOYMENT_CHECKLIST.md)
+  - [MIGRATION_EXECUTION_RUNBOOK.md](MIGRATION_EXECUTION_RUNBOOK.md)
+  - [PERFORMANCE_CONFIGURATION_GUIDE.md](PERFORMANCE_CONFIGURATION_GUIDE.md)
 
-- **`README.md` (complete commercial SaaS rewrite):** Removed prototype/student framing and outdated claims (`python:3.12-slim`, `"cookie auth not yet implemented"`, `"Redis rate limiting not yet implemented"`, stale `35/8/16` test counts, stale `0003` release head). Added all required product, architecture (Mermaid incl. Redis `7`), capabilities matrix (clearly labeling Implemented vs Conditional vs Unavailable), setup, env, migrations, 8 MCP tools, API routes, testing, Docker hardening, security/privacy, configuration reference, troubleshooting, known limitations, release readiness, deployment prerequisites, and honest license notice.
-- **`ARCHITECTURE.md` (line `145`):** Updated stale `python:3.12-slim` reference to digest-pinned `python:3.12-alpine`.
-- **`docs/IMPLEMENTATION_PLAN.md` (line `12`):** Updated stale `python:3.12-slim` reference to `python:3.12-alpine`.
-
-## 2. Accuracy Audit
-
-- Every command, route, port, MCP tool name, Docker base image, and env variable was checked directly against the source files.
-- Zero invented screenshots, customer testimonials, SLAs, certifications, URLs, or production usage metrics.
-- `LICENSE` file is absent from repository root — README explicitly notes *All rights reserved; add a LICENSE file before external redistribution*.
-- Historical docs/reports under `qa/results/g4_*` preserved intact.
-
-**Remaining minor note:** Service-level READMEs (`commerce-api/README.md`, `mcp-server/README.md`, `genie-agent/README.md`, `web/README.md`, `evaluations/README.md`) were retained as historical component references; root `README.md` is now the authoritative entry point.
+## 2. Minor Hygiene Observations (Non-Blocking)
+- **`web/src/features/auth/auth.test.tsx:30`:** Test description still reads `"stores JWT only in sessionStorage on success"`, although the actual assertion (lines 91–95) enforces the opposite — raw JWT must **not** appear in `sessionStorage` or `localStorage` (only non-sensitive user profile metadata is cached).
+- **`web/package.json`:** No ESLint script present (TypeScript strict checks run via `tsc --noEmit`).
+- **`LICENSE`:** Absent from repo root (README explicitly states *All rights reserved*).
+- **`web/test-results/.last-run.json`:** Still tracked in Git index (owner should run `git rm --cached web/test-results/.last-run.json` during commit).

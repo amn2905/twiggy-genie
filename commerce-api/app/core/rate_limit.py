@@ -38,9 +38,16 @@ def hash_rate_key(raw: str) -> str:
 class DistributedRateLimiter:
     """Atomic Redis rate limiter supporting multi-instance deployments."""
 
-    def __init__(self, redis_url: str = "", *, key_prefix: str = "twiggy:rl") -> None:
+    def __init__(
+        self,
+        redis_url: str = "",
+        *,
+        key_prefix: str = "twiggy:rl",
+        max_connections: int = 50,
+    ) -> None:
         self.redis_url = (redis_url or "").strip()
         self.key_prefix = key_prefix
+        self.max_connections = max(5, int(max_connections))
         self._redis = None
         self._redis_lock = threading.Lock()
         self._mem_lock = threading.Lock()
@@ -59,6 +66,8 @@ class DistributedRateLimiter:
                     self.redis_url,
                     socket_connect_timeout=0.5,
                     socket_timeout=0.5,
+                    max_connections=self.max_connections,
+                    health_check_interval=30,
                     decode_responses=False,
                 )
         return self._redis

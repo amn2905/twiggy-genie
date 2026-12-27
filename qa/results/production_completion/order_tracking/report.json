@@ -1,12 +1,12 @@
 {
   "suite": "G3 Live Order Tracking Evaluation",
-  "generated_at": "2026-12-27T07:35:55.631572+00:00",
+  "generated_at": "2026-12-27T07:58:16.196674+00:00",
   "total": 12,
   "passed": 12,
   "failed": 0,
   "metrics": {
-    "event_publication_latency_ms_avg": 26.84,
-    "event_delivery_latency_ms_avg": 19.43,
+    "event_publication_latency_ms_avg": 27.77,
+    "event_delivery_latency_ms_avg": 19.7,
     "concurrent_sse_connections_tested": 10,
     "reconnection_success_rate": 1.0,
     "replay_success_rate": 1.0,
@@ -18,19 +18,19 @@
       "id": "G3-01",
       "scenario": "Order placement publishes PLACED event to SSE",
       "status": "PASS",
-      "detail": "status=200, event_id=evt_ord_277, pub_ms=26.72, connect_ms=23.86"
+      "detail": "status=200, event_id=evt_ord_317, pub_ms=36.9, connect_ms=26.59"
     },
     {
       "id": "G3-02",
       "scenario": "Full live lifecycle PLACED->DELIVERED on single SSE stream",
       "status": "PASS",
-      "detail": "statuses=['PLACED', 'ACCEPTED', 'PREPARING', 'OUT_FOR_DELIVERY', 'DELIVERED'], dups=0, duration_s=6.92"
+      "detail": "statuses=['PLACED', 'ACCEPTED', 'PREPARING', 'OUT_FOR_DELIVERY', 'DELIVERED'], dups=0, duration_s=6.47"
     },
     {
       "id": "G3-03",
       "scenario": "Cancellation publishes terminal order.cancelled event live",
       "status": "PASS",
-      "detail": "events=['PLACED', 'CANCELLED'], delivery_ms=27.24"
+      "detail": "events=['PLACED', 'CANCELLED'], delivery_ms=26.46"
     },
     {
       "id": "G3-04",
@@ -60,7 +60,7 @@
       "id": "G3-08",
       "scenario": "Terminal order SSE emits final state and closes promptly",
       "status": "PASS",
-      "detail": "elapsed_ms=27.76, status=DELIVERED"
+      "detail": "elapsed_ms=22.01, status=DELIVERED"
     },
     {
       "id": "G3-09",
@@ -84,7 +84,7 @@
       "id": "G3-12",
       "scenario": "Redis Pub/Sub live wakeup bridges external publisher to SSE",
       "status": "PASS",
-      "detail": "events=['evt_ord_286', 'evt_ord_900001'], delivery_ms=7.2"
+      "detail": "events=['evt_ord_326', 'evt_ord_900001'], delivery_ms=6.06"
     }
   ]
 }

@@ -14,12 +14,17 @@ from app.config import get_settings
 def create_genie_engine(database_url: str | None = None) -> Engine:
     settings = get_settings()
     url = database_url or settings.database_url
+    connect_args: dict[str, object] = {}
+    if url.startswith("postgresql"):
+        connect_args["connect_timeout"] = settings.db_connect_timeout_seconds
     return create_engine(
         url,
         pool_pre_ping=True,
         pool_size=settings.db_pool_size,
         max_overflow=settings.db_max_overflow,
+        pool_timeout=settings.db_pool_timeout_seconds,
         pool_recycle=300,
+        connect_args=connect_args,
         future=True,
     )
 

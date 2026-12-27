@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import asyncio
+import threading
 import time
 from collections import defaultdict, deque
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+
+import anyio
 
 from app.config import Settings
 
@@ -66,11 +69,20 @@ return current
 class UserRequestLimiter:
     """Per-user rate limiter (shared Redis when REDIS_URL is set) and concurrency guard."""
 
-    def __init__(self, *, max_concurrent: int, max_per_minute: int, redis_url: str = "") -> None:
+    def __init__(
+        self,
+        *,
+        max_concurrent: int,
+        max_per_minute: int,
+        redis_url: str = "",
+        max_connections: int = 50,
+    ) -> None:
         self.max_concurrent = max_concurrent
         self.max_per_minute = max_per_minute
         self.redis_url = (redis_url or "").strip()
+        self.max_connections = max(5, int(max_connections))
         self._redis = None
+        self._redis_lock = threading.Lock()
         self._active: dict[str, int] = defaultdict(int)
         self._history: dict[str, deque[float]] = defaultdict(deque)
         self._lock = asyncio.Lock()
@@ -79,49 +91,60 @@ class UserRequestLimiter:
         if not self.redis_url:
             return None
         try:
-            if self._redis is None:
-                import redis
+            with self._redis_lock:
+                if self._redis is None:
+                    import redis
 
-                self._redis = redis.Redis.from_url(
-                    self.redis_url,
-                    socket_connect_timeout=0.5,
-                    socket_timeout=0.5,
-                )
+                    self._redis = redis.Redis.from_url(
+                        self.redis_url,
+                        socket_connect_timeout=0.5,
+                        socket_timeout=0.5,
+                        max_connections=self.max_connections,
+                        health_check_interval=30,
+                    )
+                cli = self._redis
             key = f"twiggy:genie:rl:{user_id}"
-            count = int(self._redis.eval(_LUA_INCR_EXPIRE, 1, key, 60_000))
+            count = int(cli.eval(_LUA_INCR_EXPIRE, 1, key, 60_000))
             return count <= self.max_per_minute
         except Exception:
             return None
 
     @asynccontextmanager
     async def acquire(self, user_id: str):
-        now = time.monotonic()
         async with self._lock:
             if self._active[user_id] >= self.max_concurrent:
                 raise RateLimitError(
                     "CONCURRENCY_LIMIT_EXCEEDED",
                     "Too many simultaneous Genie requests for this account.",
                 )
-            redis_ok = self._redis_allow(user_id)
+            self._active[user_id] += 1
+
+        admitted = False
+        try:
+            # Perform synchronous Redis check off the event loop and outside `self._lock`.
+            redis_ok = await anyio.to_thread.run_sync(self._redis_allow, user_id)
             if redis_ok is False:
                 raise RateLimitError(
                     "RATE_LIMIT_EXCEEDED",
                     "Too many requests. Please wait a moment and try again.",
                 )
             if redis_ok is None:
-                dq = self._history[user_id]
-                cutoff = now - 60.0
-                while dq and dq[0] < cutoff:
-                    dq.popleft()
-                if len(dq) >= self.max_per_minute:
-                    raise RateLimitError(
-                        "RATE_LIMIT_EXCEEDED",
-                        "Too many requests. Please wait a moment and try again.",
-                    )
-                dq.append(now)
-            self._active[user_id] += 1
-        try:
+                now = time.monotonic()
+                async with self._lock:
+                    dq = self._history[user_id]
+                    cutoff = now - 60.0
+                    while dq and dq[0] < cutoff:
+                        dq.popleft()
+                    if len(dq) >= self.max_per_minute:
+                        raise RateLimitError(
+                            "RATE_LIMIT_EXCEEDED",
+                            "Too many requests. Please wait a moment and try again.",
+                        )
+                    dq.append(now)
+            admitted = True
             yield
         finally:
             async with self._lock:
                 self._active[user_id] = max(0, self._active[user_id] - 1)
+                if not admitted and self._active[user_id] == 0:
+                    self._active.pop(user_id, None)

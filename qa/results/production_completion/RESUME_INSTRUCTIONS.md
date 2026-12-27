@@ -1,13 +1,19 @@
-# Resume Instructions — Twiggy Genie Final Audit
+# Resume Instructions — Twiggy Genie Closure Complete
 
-Read `qa/results/production_completion/CODE_READINESS_REPORT.md` and `PROGRESS.md` first.
+Start with [FINAL_CODE_VERIFICATION_REPORT.md](FINAL_CODE_VERIFICATION_REPORT.md) and [OWNER_DEPLOYMENT_CHECKLIST.md](OWNER_DEPLOYMENT_CHECKLIST.md).
 
-## Current Verified State (`2026-12-27`)
-- **Branch / HEAD:** `main` @ `61eb2eb` (no commits/pushes/deploys executed).
-- **Modified/new files (preserve for owner review):** `commerce-api/app/core/{config,logging}.py`, `commerce-api/tests/test_production_validator.py`, `mcp-server/app/logging/setup.py`, `genie-agent/app/observability/logging.py`, `genie-agent/tests/test_production_validator.py`, `web/nginx.conf`, `README.md`, `ARCHITECTURE.md`, `docs/IMPLEMENTATION_PLAN.md`, and `qa/results/production_completion/*`.
-- **QA stack:** All `6` `twiggy-qa-*` containers stopped; disposable QA users cleaned (`leftover_qa_users = 0`); all `5` Docker volumes & historical `qa/results/` evidence preserved.
-- **Dev DB (`twiggy_genie`):** `120 | 3000 | 1 | 1 | 0003_group_orders_and_language` (untouched).
+## Verified State (`2026-12-27`)
+- **Branch / Base HEAD:** `main` @ `d9db22f` (uncommitted closure fixes; zero commits/pushes/deploys).
+- **QA stack:** All `6` `twiggy-qa-*` containers stopped; `leftover_qa_users=0`; all `5` Twiggy Docker volumes & historical evidence preserved.
+- **Dev DB (`twiggy_genie`):** `120|3000|1|1|0003_group_orders_and_language` (untouched).
+- **Key uncommitted code files:**
+  - `commerce-api/app/core/{config,middleware,rate_limit}.py`, `commerce-api/app/database/session.py`, `commerce-api/app/main.py`, `commerce-api/app/services/{order_events,order_simulator}.py`, `commerce-api/app/api/routes/{orders,groups}.py`, `commerce-api/Dockerfile`, `commerce-api/tests/test_performance_guards.py`
+  - `mcp-server/app/{config.py,auth/middleware.py}`, `mcp-server/Dockerfile`
+  - `genie-agent/app/{config.py,main.py,conversations/database.py,observability/metrics.py}`, `genie-agent/Dockerfile`
+  - `docker-compose.yml`, `docker-compose.qa.yml`, `.env.example`, `README.md`
+  - `qa/results/production_completion/*` (incl. 4 new closure guides)
 
-## Next Actions (Owner-Managed)
-1. Review & commit working tree (optionally `git rm --cached web/test-results/.last-run.json`).
-2. Follow **Checklist E** in `CODE_READINESS_REPORT.md` to provision staging/production infrastructure, push digest-pinned images (rebuilding `web` with prod `VITE_*` URLs), execute `0004`/`0005` migrations after verified backup, and close external gates (live LLM Intent #40 / Journey D, physical voice, Cursor if required, authorized staging pentest).
+## Next Owner Actions
+1. Review `git status -s` / `git diff` (note `qa/results/g4_2_1/browser/*` was touched by `g4_2_validation.spec.ts` hardcoded output path — restore with `git checkout -- qa/results/g4_2_1/browser` before committing if you want historical G4.2.1 snapshots unchanged).
+2. Run `git rm --cached web/test-results/.last-run.json` when committing.
+3. Follow `OWNER_DEPLOYMENT_CHECKLIST.md`, `MIGRATION_EXECUTION_RUNBOOK.md`, and `PERFORMANCE_CONFIGURATION_GUIDE.md` for independent deployment.

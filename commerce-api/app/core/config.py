@@ -47,8 +47,10 @@ class Settings(BaseSettings):
     database_url: str = Field(alias="DATABASE_URL")
     db_pool_size: int = Field(default=5, alias="DB_POOL_SIZE", ge=1, le=50)
     db_max_overflow: int = Field(default=10, alias="DB_MAX_OVERFLOW", ge=0, le=50)
+    db_pool_timeout_seconds: int = Field(default=10, alias="DB_POOL_TIMEOUT_SECONDS", ge=1, le=120)
     db_pool_recycle_seconds: int = Field(default=300, alias="DB_POOL_RECYCLE_SECONDS", ge=30)
     db_connect_timeout_seconds: int = Field(default=5, alias="DB_CONNECT_TIMEOUT_SECONDS", ge=1)
+    redis_max_connections: int = Field(default=50, alias="REDIS_MAX_CONNECTIONS", ge=5, le=200)
 
     cors_origins: Annotated[list[str], NoDecode] = Field(
         default_factory=lambda: ["http://localhost:5173"],

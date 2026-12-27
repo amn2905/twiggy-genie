@@ -38,7 +38,10 @@ async def lifespan(_app: FastAPI):
     stop_event = asyncio.Event()
     sim_task: asyncio.Task[None] | None = None
 
-    order_event_broker.configure_redis(settings.redis_url)
+    order_event_broker.configure_redis(
+        settings.redis_url,
+        max_connections=settings.redis_max_connections,
+    )
     await order_event_broker.start_redis_listener()
 
     if settings.order_sim_enabled:
@@ -62,7 +65,11 @@ def create_app() -> FastAPI:
     settings = get_settings()
     settings.validate_production_safety()
     configure_logging(settings.log_level)
-    rate_limiter = DistributedRateLimiter(settings.redis_url, key_prefix="twiggy:api:rl")
+    rate_limiter = DistributedRateLimiter(
+        settings.redis_url,
+        key_prefix="twiggy:api:rl",
+        max_connections=settings.redis_max_connections,
+    )
 
     app = FastAPI(
         title=settings.app_name,

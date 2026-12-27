@@ -8,6 +8,7 @@ import uuid
 from collections.abc import AsyncIterator
 from typing import Any
 
+import anyio
 from fastapi import APIRouter, Body, Depends, Header, Request, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy import select
@@ -113,10 +114,12 @@ async def stream_order_events(
     order_id_str = str(order.id)
     user_id_str = str(user.id)
 
-    lease_id = order_event_broker.acquire_user_slot(
-        user_id_str,
-        settings.order_sse_max_conns_per_user,
-        lease_seconds=settings.order_sse_lease_seconds,
+    lease_id = await anyio.to_thread.run_sync(
+        lambda: order_event_broker.acquire_user_slot(
+            user_id_str,
+            settings.order_sse_max_conns_per_user,
+            lease_seconds=settings.order_sse_lease_seconds,
+        )
     )
     if lease_id is None:
         raise AppError(
@@ -167,7 +170,8 @@ async def stream_order_events(
     except Exception:
         if q is not None:
             order_event_broker.unsubscribe(order_id_str, q)
-        order_event_broker.release_user_slot(user_id_str, lease_id)
+        with anyio.CancelScope(shield=True):
+            await anyio.to_thread.run_sync(order_event_broker.release_user_slot, user_id_str, lease_id)
         raise
     finally:
         # Release pooled DB connection before entering async streaming loop.
@@ -215,10 +219,12 @@ async def stream_order_events(
                 except asyncio.TimeoutError:
                     if await request.is_disconnected():
                         return
-                    order_event_broker.renew_user_slot(
-                        user_id_str,
-                        lease_id,
-                        lease_seconds=settings.order_sse_lease_seconds,
+                    await anyio.to_thread.run_sync(
+                        lambda: order_event_broker.renew_user_slot(
+                            user_id_str,
+                            lease_id,
+                            lease_seconds=settings.order_sse_lease_seconds,
+                        )
                     )
                     yield ": keepalive\n\n"
                     continue
@@ -239,7 +245,8 @@ async def stream_order_events(
         finally:
             if q is not None:
                 order_event_broker.unsubscribe(order_id_str, q)
-            order_event_broker.release_user_slot(user_id_str, lease_id)
+            with anyio.CancelScope(shield=True):
+                await anyio.to_thread.run_sync(order_event_broker.release_user_slot, user_id_str, lease_id)
 
     return StreamingResponse(
         _event_generator(),

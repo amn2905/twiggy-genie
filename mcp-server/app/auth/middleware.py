@@ -10,6 +10,7 @@ import threading
 import time
 import uuid
 
+import anyio
 import httpx
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
@@ -65,6 +66,7 @@ class McpAuthAndRequestMiddleware:
         self.settings = settings
         self.http_client = http_client
         self._redis = None
+        self._redis_lock = threading.Lock()
         self._mem_lock = threading.Lock()
         self._mem_buckets: dict[str, tuple[int, float]] = {}
 
@@ -74,15 +76,19 @@ class McpAuthAndRequestMiddleware:
         key = f"twiggy:mcp:rl:{safe_id}"
         if self.settings.redis_url.strip():
             try:
-                if self._redis is None:
-                    import redis
+                with self._redis_lock:
+                    if self._redis is None:
+                        import redis
 
-                    self._redis = redis.Redis.from_url(
-                        self.settings.redis_url.strip(),
-                        socket_connect_timeout=0.5,
-                        socket_timeout=0.5,
-                    )
-                res = self._redis.eval(_LUA_INCR_EXPIRE, 1, key, 60_000)
+                        self._redis = redis.Redis.from_url(
+                            self.settings.redis_url.strip(),
+                            socket_connect_timeout=0.5,
+                            socket_timeout=0.5,
+                            max_connections=self.settings.redis_max_connections,
+                            health_check_interval=30,
+                        )
+                    cli = self._redis
+                res = cli.eval(_LUA_INCR_EXPIRE, 1, key, 60_000)
                 cnt, pttl = int(res[0]), max(1000, int(res[1]))
                 return cnt <= limit, max(1, math.ceil(pttl / 1000))
             except Exception:
@@ -143,7 +149,9 @@ class McpAuthAndRequestMiddleware:
                 auth_header = _extract_header(scope, b"authorization")
                 raw_token = _parse_bearer_token(auth_header)
                 client_host = (scope.get("client") or ("unknown", 0))[0]
-                allowed, retry_after = self._check_rate_limit(raw_token or str(client_host))
+                allowed, retry_after = await anyio.to_thread.run_sync(
+                    self._check_rate_limit, raw_token or str(client_host)
+                )
                 if not allowed:
                     resp = JSONResponse(
                         status_code=429,

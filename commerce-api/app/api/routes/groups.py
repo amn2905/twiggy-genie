@@ -7,6 +7,7 @@ import json
 import uuid
 from dataclasses import dataclass
 
+import anyio
 from fastapi import APIRouter, Depends, Header, Request, status
 from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -321,36 +322,46 @@ async def stream_group_events(
     member_id = member.id
     member_token_hash = member.access_token_hash
     session_factory = get_session_factory()
+    # Release pooled DB connection before entering the long-lived SSE stream.
+    db.close()
+
+    def _poll_group_state() -> tuple[bool, str | None, str | None]:
+        with session_factory() as poll_db:
+            member_row = poll_db.execute(
+                select(GroupOrderMember.id, GroupOrderMember.access_token_hash).where(
+                    GroupOrderMember.id == member_id,
+                    GroupOrderMember.group_order_id == gid,
+                )
+            ).first()
+            if member_row is None or member_row[1] != member_token_hash:
+                return False, None, None
+            row = poll_db.execute(
+                select(GroupOrder.status, GroupOrder.updated_at).where(GroupOrder.id == gid)
+            ).first()
+            if row is None:
+                return True, None, None
+            return True, str(row[0]), row[1].isoformat()
 
     async def event_gen():
         last_marker: str | None = None
         for _tick in range(180):  # ~6 min max per connection; EventSource/fetch reconnects cleanly.
             if await request.is_disconnected():
                 break
-            with session_factory() as poll_db:
-                member_row = poll_db.execute(
-                    select(GroupOrderMember.id, GroupOrderMember.access_token_hash).where(
-                        GroupOrderMember.id == member_id,
-                        GroupOrderMember.group_order_id == gid,
-                    )
-                ).first()
-                if member_row is None or member_row[1] != member_token_hash:
-                    yield 'event: group.revoked\ndata: {"reason":"membership_removed"}\n\n'
+            member_valid, status_val, updated_iso = await anyio.to_thread.run_sync(_poll_group_state)
+            if not member_valid:
+                yield 'event: group.revoked\ndata: {"reason":"membership_removed"}\n\n'
+                break
+            if status_val is None or updated_iso is None:
+                break
+            marker = f"{status_val}:{updated_iso}"
+            if marker != last_marker:
+                last_marker = marker
+                payload = json.dumps({"status": status_val, "updated_at": updated_iso})
+                yield f"event: group.updated\ndata: {payload}\n\n"
+                if status_val in {"CANCELLED", "EXPIRED"}:
                     break
-                row = poll_db.execute(
-                    select(GroupOrder.status, GroupOrder.updated_at).where(GroupOrder.id == gid)
-                ).first()
-                if row is None:
-                    break
-                marker = f"{row[0]}:{row[1].isoformat()}"
-                if marker != last_marker:
-                    last_marker = marker
-                    payload = json.dumps({"status": row[0], "updated_at": row[1].isoformat()})
-                    yield f"event: group.updated\ndata: {payload}\n\n"
-                    if row[0] in {"CANCELLED", "EXPIRED"}:
-                        break
-                else:
-                    yield ": keepalive\n\n"
+            else:
+                yield ": keepalive\n\n"
             await asyncio.sleep(2.0)
 
     return StreamingResponse(

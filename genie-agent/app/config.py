@@ -85,6 +85,8 @@ class Settings(BaseSettings):
     db_schema: str = Field(default="genie", alias="GENIE_DB_SCHEMA")
     db_pool_size: int = Field(default=5, alias="GENIE_DB_POOL_SIZE", ge=1, le=50)
     db_max_overflow: int = Field(default=10, alias="GENIE_DB_MAX_OVERFLOW", ge=0, le=50)
+    db_pool_timeout_seconds: int = Field(default=10, alias="GENIE_DB_POOL_TIMEOUT_SECONDS", ge=1, le=120)
+    db_connect_timeout_seconds: int = Field(default=5, alias="GENIE_DB_CONNECT_TIMEOUT_SECONDS", ge=1, le=60)
 
     # Authenticated encryption key (Fernet base64 URL-safe 32-byte key) for confirmation IDs at rest.
     encryption_key: str = Field(default="", alias="GENIE_ENCRYPTION_KEY")
@@ -161,6 +163,7 @@ class Settings(BaseSettings):
         default=30, alias="GENIE_RATE_LIMIT_PER_MINUTE", ge=1, le=600
     )
     redis_url: str = Field(default="", alias="REDIS_URL")
+    redis_max_connections: int = Field(default=50, alias="REDIS_MAX_CONNECTIONS", ge=5, le=200)
     cookie_access_name: str = Field(default="twiggy_access_token", alias="COOKIE_ACCESS_NAME")
     cookie_csrf_name: str = Field(default="twiggy_csrf_token", alias="COOKIE_CSRF_NAME")
     max_request_body_bytes: int = Field(

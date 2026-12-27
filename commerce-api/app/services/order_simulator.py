@@ -15,6 +15,7 @@ import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
+import anyio
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -153,28 +154,40 @@ def advance_due_orders(
     return transitions
 
 
+def _run_simulator_tick(
+    session_factory: sessionmaker[Session],
+    settings: Settings,
+) -> list[TransitionRecord]:
+    """Execute one synchronous DB simulator tick inside a worker thread."""
+    session = session_factory()
+    try:
+        return advance_due_orders(session, settings)
+    finally:
+        session.close()
+
+
 async def run_simulator_loop(
     session_factory: sessionmaker[Session],
     settings: Settings,
     stop_event: asyncio.Event,
 ) -> None:
-    """Periodic background simulator loop cleanly stopped on app shutdown."""
+    """Periodic background simulator loop cleanly stopped on app shutdown.
+
+    Offloads synchronous SQLAlchemy work to AnyIO's worker threadpool so a busy
+    or temporarily exhausted connection pool never blocks the main asyncio loop.
+    """
     logger.info(
         "order_simulator_started",
         extra={"extra_fields": {"poll_seconds": settings.order_sim_poll_seconds}},
     )
     while not stop_event.is_set():
         try:
-            session = session_factory()
-            try:
-                moved = advance_due_orders(session, settings)
-                if moved:
-                    logger.info(
-                        "order_simulator_tick",
-                        extra={"extra_fields": {"transitions": len(moved)}},
-                    )
-            finally:
-                session.close()
+            moved = await anyio.to_thread.run_sync(_run_simulator_tick, session_factory, settings)
+            if moved:
+                logger.info(
+                    "order_simulator_tick",
+                    extra={"extra_fields": {"transitions": len(moved)}},
+                )
         except Exception as exc:
             logger.exception(
                 "order_simulator_error",

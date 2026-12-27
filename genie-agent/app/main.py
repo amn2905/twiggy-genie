@@ -87,6 +87,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             max_concurrent=cfg.max_concurrent_requests_per_user,
             max_per_minute=cfg.rate_limit_requests_per_minute,
             redis_url=cfg.redis_url,
+            max_connections=cfg.redis_max_connections,
         )
         try:
             yield

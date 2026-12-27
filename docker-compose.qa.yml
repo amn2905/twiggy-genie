@@ -48,7 +48,12 @@ services:
     environment:
       APP_ENV: qa
       LOG_LEVEL: ${QA_LOG_LEVEL:-INFO}
+      UVICORN_WORKERS: ${QA_COMMERCE_WORKERS:-1}
       DATABASE_URL: postgresql+psycopg://${QA_POSTGRES_USER:-twiggy_qa}:${QA_POSTGRES_PASSWORD:-qa_only_local_pass_2026_isolated}@qa-postgres:5432/${QA_POSTGRES_DB:-twiggy_genie_qa}
+      DB_POOL_SIZE: ${QA_DB_POOL_SIZE:-5}
+      DB_MAX_OVERFLOW: ${QA_DB_MAX_OVERFLOW:-10}
+      DB_POOL_TIMEOUT_SECONDS: ${QA_DB_POOL_TIMEOUT_SECONDS:-10}
+      REDIS_MAX_CONNECTIONS: ${QA_REDIS_MAX_CONNECTIONS:-50}
       CORS_ORIGINS: http://localhost:5175,http://127.0.0.1:5175
       DATASET_PATH: /data/raw/twiggy_genie_v1
       JWT_SECRET_KEY: ${QA_JWT_SECRET_KEY:-qa_only_jwt_secret_key_at_least_32_bytes_2026_isolated}
@@ -115,6 +120,7 @@ services:
     environment:
       APP_ENV: qa
       LOG_LEVEL: ${QA_LOG_LEVEL:-INFO}
+      UVICORN_WORKERS: ${QA_MCP_WORKERS:-1}
       COMMERCE_API_BASE_URL: http://qa-commerce-api:8000
       INTERNAL_SERVICE_SECRET: ${QA_INTERNAL_SERVICE_SECRET:-qa_only_internal_service_secret_2026_isolated}
       MCP_REQUEST_TIMEOUT_SECONDS: 15
@@ -122,6 +128,7 @@ services:
       MCP_ALLOWED_HOSTS: localhost:*,127.0.0.1:*,[::1]:*,qa-mcp-server:*
       MCP_ENABLE_DNS_REBINDING_PROTECTION: "true"
       REDIS_URL: redis://qa-redis:6379/0
+      REDIS_MAX_CONNECTIONS: ${QA_REDIS_MAX_CONNECTIONS:-50}
       MCP_RATE_LIMIT_PER_MINUTE: 240
     ports:
       - "127.0.0.1:${QA_MCP_SERVER_PORT:-8201}:8001"
@@ -153,7 +160,11 @@ services:
     environment:
       APP_ENV: qa
       LOG_LEVEL: ${QA_LOG_LEVEL:-INFO}
+      UVICORN_WORKERS: ${QA_GENIE_WORKERS:-1}
       GENIE_DATABASE_URL: postgresql+psycopg://${QA_POSTGRES_USER:-twiggy_qa}:${QA_POSTGRES_PASSWORD:-qa_only_local_pass_2026_isolated}@qa-postgres:5432/${QA_POSTGRES_DB:-twiggy_genie_qa}
+      GENIE_DB_POOL_SIZE: ${QA_GENIE_DB_POOL_SIZE:-5}
+      GENIE_DB_MAX_OVERFLOW: ${QA_GENIE_DB_MAX_OVERFLOW:-10}
+      GENIE_DB_POOL_TIMEOUT_SECONDS: ${QA_GENIE_DB_POOL_TIMEOUT_SECONDS:-10}
       GENIE_ENCRYPTION_KEY: ${QA_GENIE_ENCRYPTION_KEY:-cWEtb25seS1mZXJuZXQta2V5LTMyLWJ5dGVzLTIwMjY=}
       COMMERCE_API_BASE_URL: http://qa-commerce-api:8000
       MCP_SERVER_URL: http://qa-mcp-server:8001/mcp
@@ -168,6 +179,7 @@ services:
       GENIE_RATE_LIMIT_PER_MINUTE: 200
       GENIE_MAX_CONCURRENT_PER_USER: 15
       REDIS_URL: redis://qa-redis:6379/0
+      REDIS_MAX_CONNECTIONS: ${QA_REDIS_MAX_CONNECTIONS:-50}
     ports:
       - "127.0.0.1:${QA_GENIE_AGENT_PORT:-8202}:8002"
     healthcheck:

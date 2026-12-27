@@ -212,35 +212,42 @@ class OrderEventBroker:
         self._local_leases: dict[str, dict[str, float]] = {}
         self._legacy_conn_stack: dict[str, list[str]] = {}
         self._redis_url: str = ""
+        self._redis_max_connections: int = 50
         self._pub_redis = None
         self._slot_redis = None
         self._sub_task: asyncio.Task[None] | None = None
         self._stop_event: asyncio.Event | None = None
 
-    def configure_redis(self, redis_url: str) -> None:
-        self._redis_url = (redis_url or "").strip()
-        self._slot_redis = None
+    def configure_redis(self, redis_url: str, *, max_connections: int = 50) -> None:
+        with self._lock:
+            self._redis_url = (redis_url or "").strip()
+            self._redis_max_connections = max(5, int(max_connections))
+            self._slot_redis = None
+            self._pub_redis = None
 
     def _get_slot_redis(self):
         if not self._redis_url:
             return None
-        if self._slot_redis is not None:
-            return self._slot_redis
-        try:
-            import redis
+        with self._lock:
+            if self._slot_redis is not None:
+                return self._slot_redis
+            try:
+                import redis
 
-            self._slot_redis = redis.Redis.from_url(
-                self._redis_url,
-                socket_connect_timeout=0.5,
-                socket_timeout=0.5,
-            )
-            return self._slot_redis
-        except Exception as exc:
-            logger.warning(
-                "order_sse_limit_redis_init_failed",
-                extra={"extra_fields": {"error_type": type(exc).__name__}},
-            )
-            return None
+                self._slot_redis = redis.Redis.from_url(
+                    self._redis_url,
+                    socket_connect_timeout=0.5,
+                    socket_timeout=0.5,
+                    max_connections=self._redis_max_connections,
+                    health_check_interval=30,
+                )
+                return self._slot_redis
+            except Exception as exc:
+                logger.warning(
+                    "order_sse_limit_redis_init_failed",
+                    extra={"extra_fields": {"error_type": type(exc).__name__}},
+                )
+                return None
 
     def _slot_key(self, user_id: str) -> str:
         return f"{SSE_SLOTS_KEY_PREFIX}:{user_id}"
@@ -431,15 +438,19 @@ class OrderEventBroker:
         if not self._redis_url:
             return
         try:
-            if self._pub_redis is None:
-                import redis
+            with self._lock:
+                if self._pub_redis is None:
+                    import redis
 
-                self._pub_redis = redis.Redis.from_url(
-                    self._redis_url,
-                    socket_connect_timeout=0.5,
-                    socket_timeout=0.5,
-                )
-            self._pub_redis.publish(REDIS_CHANNEL_NAME, json.dumps(payload, separators=(",", ":")))
+                    self._pub_redis = redis.Redis.from_url(
+                        self._redis_url,
+                        socket_connect_timeout=0.5,
+                        socket_timeout=0.5,
+                        max_connections=self._redis_max_connections,
+                        health_check_interval=30,
+                    )
+                pub_cli = self._pub_redis
+            pub_cli.publish(REDIS_CHANNEL_NAME, json.dumps(payload, separators=(",", ":")))
         except Exception as exc:
             logger.warning(
                 "order_event_redis_publish_failed",
