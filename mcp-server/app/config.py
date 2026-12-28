@@ -4,9 +4,40 @@ from __future__ import annotations
 
 from functools import lru_cache
 from typing import Annotated
+from urllib.parse import urlsplit
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+
+def _expand_allowed_hosts(hosts: list[str], render_hostname: str = "") -> list[str]:
+    """Normalize allowed Host entries and include bare hostnames for `:*` and Render."""
+    expanded: list[str] = []
+
+    def _add(raw: str) -> None:
+        cleaned = raw.strip()
+        if not cleaned:
+            return
+        if "://" in cleaned:
+            cleaned = urlsplit(cleaned).netloc or cleaned
+        cleaned = cleaned.rstrip("/")
+        if cleaned and cleaned not in expanded:
+            expanded.append(cleaned)
+        # MCP SDK's `host:*` check requires an explicit port; also permit the bare hostname
+        # for standard HTTPS/reverse-proxy requests (e.g., Render port 443 without `:443`).
+        if cleaned.endswith(":*") and len(cleaned) > 2:
+            bare = cleaned[:-2]
+            if bare and bare not in expanded:
+                expanded.append(bare)
+
+    for entry in hosts:
+        _add(entry)
+    rh = render_hostname.strip()
+    if rh:
+        _add(rh)
+        if ":" not in rh:
+            _add(f"{rh}:*")
+    return expanded
 
 
 class Settings(BaseSettings):
@@ -40,9 +71,15 @@ class Settings(BaseSettings):
         default_factory=lambda: ["localhost:*", "127.0.0.1:*", "[::1]:*", "mcp-server:*"],
         alias="MCP_ALLOWED_HOSTS",
     )
+    render_external_hostname: str = Field(default="", alias="RENDER_EXTERNAL_HOSTNAME")
     enable_dns_rebinding_protection: bool = Field(
         default=True, alias="MCP_ENABLE_DNS_REBINDING_PROTECTION"
     )
+
+    @property
+    def effective_allowed_hosts(self) -> list[str]:
+        """Host allowlist passed to FastMCP TransportSecuritySettings."""
+        return _expand_allowed_hosts(self.allowed_hosts, self.render_external_hostname)
     redis_url: str = Field(default="", alias="REDIS_URL")
     redis_max_connections: int = Field(default=50, alias="REDIS_MAX_CONNECTIONS", ge=5, le=200)
     rate_limit_per_minute: int = Field(default=120, alias="MCP_RATE_LIMIT_PER_MINUTE", ge=1, le=5000)

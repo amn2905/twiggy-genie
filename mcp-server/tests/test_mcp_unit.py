@@ -106,3 +106,50 @@ def test_secret_scrub_extended_and_action_scope_guard() -> None:
     assert ro_resp is not None and ro_resp.status_code == 403
     assert _require_order_scope(SimpleNamespace(scopes=("mcp:read", "mcp:order"))) is None
 
+
+@pytest.mark.asyncio
+async def test_transport_security_allows_render_host_and_normalizes_entries() -> None:
+    from mcp.server.transport_security import TransportSecurityMiddleware, TransportSecuritySettings
+    from starlette.datastructures import Headers
+    from starlette.requests import Request
+
+    def _req(host: str, origin: str | None = None) -> Request:
+        raw_headers = [(b"host", host.encode("latin-1")), (b"content-type", b"application/json")]
+        if origin is not None:
+            raw_headers.append((b"origin", origin.encode("latin-1")))
+        return Request({"type": "http", "method": "POST", "path": "/mcp", "headers": raw_headers})
+
+    # 1. Explicit `host:*` and URL-form values match bare HTTPS Host header without port.
+    cfg = Settings(
+        INTERNAL_SERVICE_SECRET="unit-test-secret-0123456789",
+        MCP_ALLOWED_HOSTS="twiggy-mcp-server-lf5o.onrender.com:*,https://custom.example.com/",
+        MCP_CORS_ORIGINS="https://twiggy-genie.vercel.app",
+    )
+    mw = TransportSecurityMiddleware(
+        TransportSecuritySettings(
+            enable_dns_rebinding_protection=cfg.enable_dns_rebinding_protection,
+            allowed_hosts=cfg.effective_allowed_hosts,
+            allowed_origins=cfg.cors_origins,
+        )
+    )
+    assert await mw.validate_request(_req("twiggy-mcp-server-lf5o.onrender.com"), is_post=True) is None
+    assert await mw.validate_request(_req("twiggy-mcp-server-lf5o.onrender.com:443"), is_post=True) is None
+    assert await mw.validate_request(_req("custom.example.com"), is_post=True) is None
+    assert (
+        await mw.validate_request(
+            _req("twiggy-mcp-server-lf5o.onrender.com", origin="https://twiggy-genie.vercel.app"),
+            is_post=True,
+        )
+        is None
+    )
+    bad = await mw.validate_request(_req("evil.attacker.example"), is_post=True)
+    assert bad is not None and bad.status_code == 421
+
+    # 2. Render's auto-injected RENDER_EXTERNAL_HOSTNAME is allowed automatically.
+    cfg_render = Settings(
+        INTERNAL_SERVICE_SECRET="unit-test-secret-0123456789",
+        RENDER_EXTERNAL_HOSTNAME="twiggy-mcp-server-lf5o.onrender.com",
+    )
+    assert "twiggy-mcp-server-lf5o.onrender.com" in cfg_render.effective_allowed_hosts
+    assert "twiggy-mcp-server-lf5o.onrender.com:*" in cfg_render.effective_allowed_hosts
+

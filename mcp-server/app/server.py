@@ -19,7 +19,8 @@ def build_mcp_server(
     """Create a stateless Streamable HTTP FastMCP server exposing exactly 8 tools."""
     security = TransportSecuritySettings(
         enable_dns_rebinding_protection=settings.enable_dns_rebinding_protection,
-        allowed_hosts=settings.allowed_hosts,
+        allowed_hosts=settings.effective_allowed_hosts,
+        allowed_origins=settings.cors_origins,
     )
     mcp = FastMCP(
         name=settings.service_name,
