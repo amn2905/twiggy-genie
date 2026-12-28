@@ -75,6 +75,7 @@ class Settings(BaseSettings):
         default=24, alias="EVAL_TOKEN_EXPIRE_HOURS", ge=1, le=168
     )
     internal_service_secret: str = Field(default="", alias="INTERNAL_SERVICE_SECRET")
+    google_client_id: str = Field(default="", alias="GOOGLE_CLIENT_ID")
 
     # Checkout, fees & policy thresholds
     confirmation_ttl_minutes: int = Field(

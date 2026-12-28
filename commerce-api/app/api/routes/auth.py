@@ -18,6 +18,7 @@ from app.core.config import Settings, get_settings
 from app.models.user import User
 from app.schemas.auth import (
     AuthTokenResponse,
+    GoogleLoginRequest,
     LoginRequest,
     LogoutResponse,
     McpTokenCreateRequest,
@@ -28,6 +29,7 @@ from app.schemas.auth import (
 )
 from app.services.auth_service import (
     authenticate_user,
+    authenticate_with_google,
     issue_mcp_token,
     list_mcp_tokens,
     register_user,
@@ -94,6 +96,23 @@ def login(
 ) -> AuthTokenResponse:
     """Authenticate an existing user with Argon2id and return a JWT + HttpOnly cookie."""
     user, access_token, expires_at = authenticate_user(db, payload, settings)
+    _set_auth_cookies(response, access_token, settings)
+    return AuthTokenResponse(
+        access_token=access_token,
+        expires_at=expires_at,
+        user=UserResponse.model_validate(user),
+    )
+
+
+@router.post("/google", response_model=AuthTokenResponse, status_code=status.HTTP_200_OK)
+def google_login(
+    payload: GoogleLoginRequest,
+    response: Response,
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> AuthTokenResponse:
+    """Authenticate or register via a verified Google Identity Services ID token."""
+    user, access_token, expires_at = authenticate_with_google(db, payload.credential, settings)
     _set_auth_cookies(response, access_token, settings)
     return AuthTokenResponse(
         access_token=access_token,

@@ -1,9 +1,11 @@
 import { useEffect, type ReactNode } from "react";
+import { GoogleOAuthProvider } from "@react-oauth/google";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "sonner";
 import { useAuthStore } from "@/stores/authStore";
 import { authApi } from "@/lib/api/auth";
 import { ApiClientError } from "@/lib/api/client";
+import { env } from "@/lib/env";
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -50,7 +52,7 @@ function SessionHydrator({ children }: { children: ReactNode }) {
 }
 
 export function AppProviders({ children }: { children: ReactNode }) {
-  return (
+  const inner = (
     <QueryClientProvider client={queryClient}>
       <SessionHydrator>{children}</SessionHydrator>
       <Toaster
@@ -64,4 +66,10 @@ export function AppProviders({ children }: { children: ReactNode }) {
       />
     </QueryClientProvider>
   );
+
+  // Only load Google Identity Services when VITE_GOOGLE_CLIENT_ID is explicitly configured.
+  if (!env.googleClientId) {
+    return inner;
+  }
+  return <GoogleOAuthProvider clientId={env.googleClientId}>{inner}</GoogleOAuthProvider>;
 }

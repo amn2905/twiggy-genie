@@ -13,6 +13,7 @@ import { Label } from "@/components/ui/label";
 import { authApi } from "@/lib/api/auth";
 import { ApiClientError } from "@/lib/api/client";
 import { useAuthStore } from "@/stores/authStore";
+import { GoogleSignInButton } from "./GoogleSignInButton";
 
 const loginSchema = z.object({
   email: z.string().trim().email("Enter a valid email address."),
@@ -135,6 +136,8 @@ export function LoginPage() {
                 Sign in
               </Button>
             </form>
+
+            <GoogleSignInButton redirectTo={from} onError={setApiError} />
 
             <div className="mt-5 flex items-center justify-center gap-2 rounded-xl bg-cream px-3 py-2 text-xs text-ink-muted">
               <ShieldCheck className="h-4 w-4 text-success shrink-0" />

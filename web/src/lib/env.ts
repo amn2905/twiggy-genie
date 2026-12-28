@@ -10,4 +10,5 @@ export const env = {
     import.meta.env.VITE_GENIE_AGENT_URL || "http://localhost:8002"
   ).replace(/\/+$/, ""),
   sttEndpoint: (import.meta.env.VITE_STT_ENDPOINT || "").trim(),
+  googleClientId: (import.meta.env.VITE_GOOGLE_CLIENT_ID || "").trim(),
 } as const;

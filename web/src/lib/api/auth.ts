@@ -2,6 +2,7 @@ import { env } from "@/lib/env";
 import { apiRequest } from "./client";
 import type {
   AuthTokenResponse,
+  GoogleLoginRequest,
   LoginRequest,
   McpTokenIssuedResponse,
   McpTokenMetadata,
@@ -19,6 +20,13 @@ export const authApi = {
 
   login: (payload: LoginRequest) =>
     apiRequest<AuthTokenResponse>(env.commerceApiUrl, "/api/auth/login", {
+      method: "POST",
+      body: payload,
+      auth: false,
+    }),
+
+  googleLogin: (payload: GoogleLoginRequest) =>
+    apiRequest<AuthTokenResponse>(env.commerceApiUrl, "/api/auth/google", {
       method: "POST",
       body: payload,
       auth: false,

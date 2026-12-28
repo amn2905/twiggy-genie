@@ -92,6 +92,20 @@ class LoginRequest(BaseModel):
         return str(value).strip().lower()
 
 
+class GoogleLoginRequest(BaseModel):
+    """Google Identity Services ID token payload."""
+
+    credential: str = Field(min_length=1, max_length=4096)
+
+    @field_validator("credential")
+    @classmethod
+    def _strip_credential(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Google credential must not be blank.")
+        return cleaned
+
+
 class AuthTokenResponse(BaseModel):
     """JWT access token response returned on register/login."""
 

@@ -148,6 +148,123 @@ def authenticate_user(
     return user, token, expires_at
 
 
+_GOOGLE_VALID_ISSUERS = frozenset({"accounts.google.com", "https://accounts.google.com"})
+
+
+def authenticate_with_google(
+    session: Session, credential: str, settings: Settings
+) -> tuple[User, str, datetime]:
+    """Verify a Google Identity Services ID token and return a session JWT.
+
+    Creates a new user + conservative default profile (`veg`, no allergens unset)
+    with a cryptographically random Argon2id password hash if the verified Google
+    email is not yet registered. Existing users retain their password hash and profile.
+    """
+    client_id = settings.google_client_id.strip()
+    if not client_id:
+        raise AppError(
+            "Google Sign-In is not configured on this server.",
+            code="GOOGLE_AUTH_NOT_CONFIGURED",
+            status_code=503,
+        )
+
+    from google.auth import exceptions as google_auth_exceptions
+    from google.auth.transport import requests as google_requests
+    from google.oauth2 import id_token as google_id_token
+
+    try:
+        id_info = google_id_token.verify_oauth2_token(
+            credential,
+            google_requests.Request(),
+            client_id,
+        )
+    except ValueError as exc:
+        raise AppError(
+            "Invalid or expired Google credential.",
+            code="INVALID_GOOGLE_TOKEN",
+            status_code=401,
+        ) from exc
+    except google_auth_exceptions.TransportError as exc:
+        raise AppError(
+            "Unable to verify Google credential right now. Please try again.",
+            code="GOOGLE_AUTH_UNAVAILABLE",
+            status_code=503,
+        ) from exc
+
+    issuer = str(id_info.get("iss") or "").strip()
+    if issuer not in _GOOGLE_VALID_ISSUERS:
+        raise AppError(
+            "Invalid Google token issuer.",
+            code="INVALID_GOOGLE_TOKEN",
+            status_code=401,
+        )
+
+    if id_info.get("email_verified") is not True:
+        raise AppError(
+            "Your Google account email address must be verified.",
+            code="GOOGLE_EMAIL_NOT_VERIFIED",
+            status_code=401,
+        )
+
+    email = str(id_info.get("email") or "").strip().lower()
+    if not email:
+        raise AppError(
+            "Google credential did not include an email address.",
+            code="INVALID_GOOGLE_TOKEN",
+            status_code=401,
+        )
+
+    stmt = select(User).options(joinedload(User.profile)).where(User.email == email)
+    user = session.execute(stmt).scalar_one_or_none()
+
+    if user is None:
+        raw_name = str(id_info.get("name") or email.split("@", 1)[0]).strip()
+        safe_name = sanitize_untrusted_text(raw_name)[:120] or "Twiggy User"
+        user = User(
+            name=safe_name,
+            email=email,
+            # Unusable random Argon2id hash: Google-only accounts cannot be accessed via password login.
+            password_hash=hash_password(generate_opaque_secret(nbytes=32)),
+            is_active=True,
+        )
+        profile = UserProfile(
+            user=user,
+            diet="veg",
+            allergens=[],
+            preferred_language="auto",
+        )
+        session.add_all([user, profile])
+        try:
+            session.commit()
+            session.refresh(user)
+            session.refresh(profile)
+        except IntegrityError:
+            session.rollback()
+            user = session.execute(stmt).scalar_one_or_none()
+            if user is None or user.profile is None:
+                raise AppError(
+                    "Unable to complete Google sign-in right now.",
+                    code="GOOGLE_AUTH_CONFLICT",
+                    status_code=409,
+                )
+
+    if not user.is_active:
+        raise AppError(
+            "This account is inactive.",
+            code="ACCOUNT_INACTIVE",
+            status_code=403,
+        )
+
+    token, _jti, expires_at = create_access_token(
+        user_id=user.id,
+        email=user.email,
+        secret_key=settings.jwt_secret_key,
+        algorithm=settings.jwt_algorithm,
+        expires_minutes=settings.jwt_access_token_expire_minutes,
+    )
+    return user, token, expires_at
+
+
 def revoke_jwt_token(
     session: Session, *, user_id: uuid.UUID, jti: str, expires_at: datetime
 ) -> datetime:

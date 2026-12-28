@@ -67,6 +67,10 @@ export interface LoginRequest {
   password: string;
 }
 
+export interface GoogleLoginRequest {
+  credential: string;
+}
+
 export interface ProfileUpdateRequest {
   name?: string | null;
   phone?: string | null;

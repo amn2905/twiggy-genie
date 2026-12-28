@@ -35,6 +35,8 @@ def _rate_limit_rule(method: str, path: str) -> tuple[str, int] | None:
         return ("auth_login", 15)
     if method == "POST" and path == "/api/auth/register":
         return ("auth_register", 15)
+    if method == "POST" and path == "/api/auth/google":
+        return ("auth_google", 15)
     if method == "POST" and path == "/api/eval/token":
         return ("eval_token", 30)
     if method == "POST" and _INVITE_OR_JOIN_RE.match(path):

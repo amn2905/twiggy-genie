@@ -15,6 +15,7 @@ import { ApiClientError } from "@/lib/api/client";
 import { DIET_OPTIONS, KNOWN_ALLERGENS, KNOWN_CITIES, cn } from "@/lib/utils";
 import { useAuthStore } from "@/stores/authStore";
 import type { DietType } from "@/types/api";
+import { GoogleSignInButton } from "./GoogleSignInButton";
 
 const registerSchema = z.object({
   name: z.string().trim().min(1, "Full name is required.").max(120),
@@ -273,6 +274,8 @@ export function RegisterPage() {
                 Create account & continue
               </Button>
             </form>
+
+            <GoogleSignInButton redirectTo="/genie" onError={setApiError} />
 
             <p className="mt-5 text-center text-sm text-ink-muted">
               Already have an account?{" "}
