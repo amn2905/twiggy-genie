@@ -16,5 +16,5 @@
 ## 2. Minor Hygiene Observations (Non-Blocking)
 - **`web/src/features/auth/auth.test.tsx:30`:** Test description still reads `"stores JWT only in sessionStorage on success"`, although the actual assertion (lines 91–95) enforces the opposite — raw JWT must **not** appear in `sessionStorage` or `localStorage` (only non-sensitive user profile metadata is cached).
 - **`web/package.json`:** No ESLint script present (TypeScript strict checks run via `tsc --noEmit`).
-- **`LICENSE` (owner decision, not a code defect):** No `LICENSE` file is currently present; `README.md` states: `**License:** Not specified. All rights reserved unless otherwise stated by the project owner.` The project owner will decide the licensing model separately.
-- **`web/test-results/.last-run.json`:** Still tracked in Git index (owner should run `git rm --cached web/test-results/.last-run.json` during commit).
+- **`LICENSE` (owner decision, not a code defect):** No `LICENSE` file is currently present; `README.md` states: `License: Not specified. No license has been granted.` The project owner will decide the licensing model separately.
+- **`web/test-results/.last-run.json`:** Removed from Git index via `git rm --cached` (local file preserved; ignored by `.gitignore:49:test-results/`).

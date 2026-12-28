@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-27T07:56:15.128913+00:00",
+  "timestamp": "2026-12-27T08:45:23.534319+00:00",
   "database": "twiggy_genie_qa",
   "total_scenarios": 12,
   "passed": 12,
@@ -9,7 +9,7 @@
       "scenario_id": 1,
       "name": "returning_user_recommendation",
       "status": "PASS",
-      "detail": "len=74"
+      "detail": "len=190"
     },
     {
       "scenario_id": 2,

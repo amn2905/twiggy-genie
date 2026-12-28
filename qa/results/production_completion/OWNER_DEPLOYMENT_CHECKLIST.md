@@ -4,7 +4,7 @@
 
 ## 1. Repository & Source Hygiene
 - `[ ]` Review uncommitted closure changes (`git status -s` / `git diff`).
-- `[ ]` Untrack generated Playwright artifact: `git rm --cached web/test-results/.last-run.json`.
+- `[x]` Untrack generated Playwright artifact: `git rm --cached web/test-results/.last-run.json` (completed in release freeze; include staged deletion in commit).
 - `[ ]` Commit and tag release candidate (`main` currently at `d9db22f`).
 - `[ ]` **Owner decision (not a code defect):** Decide the repository licensing model separately (no `LICENSE` file has been created or selected).
 - `[ ]` Optional: add an ESLint script to `web/package.json`.
@@ -14,7 +14,7 @@
 - `[ ]` Provision managed Redis `7+` (`rediss://` TLS, auth enabled, persistence as appropriate for rate-limit/SSE coordination).
 - `[ ]` Provision TLS 1.2+/1.3 ingress/reverse proxy with HSTS (`Strict-Transport-Security: max-age=31536000; includeSubDomains`).
 - `[ ]` Restrict `commerce-api`, `mcp-server`, and `genie-agent` to private/internal networking where possible; expose only `web`, public API ingress, and authenticated `/mcp`.
-- `[ ]` Tighten `Content-Security-Policy` `connect-src` in `web/nginx.conf` (remove `http://localhost:*` / `http://127.0.0.1:*` entries).
+- `[x]` Tighten `Content-Security-Policy` `connect-src` in `web/nginx.conf` via `CSP_CONNECT_ORIGINS` (default empty = `'self'` only; configure exact `https://` origins in prod if cross-origin).
 - `[ ]` Configure centralized log aggregation (verify structured JSON logs redact JWTs/keys/URLs) and alerting (`5xx` rate, DB pool timeouts, Redis fallback warnings, latency p95, disk/memory).
 
 ## 3. Secrets & Production Environment Variables

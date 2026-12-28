@@ -48,6 +48,7 @@ def test_repo_mutators_flush_refresh_before_commit() -> None:
             return MagicMock(rowcount=0)
 
         def flush(self) -> None:
+            self._in_tx = True
             events.append("flush")
 
         def refresh(self, _obj) -> None:
@@ -111,6 +112,9 @@ async def test_orchestrator_releases_db_transaction_during_llm_stream() -> None:
         email="u@example.com",
         name="User",
         city="Bengaluru",
+        default_address="10 MG Road, Bengaluru",
+        lat=None,
+        lng=None,
         diet="veg",
         allergens=[],
         default_budget=400,
@@ -179,3 +183,96 @@ async def test_orchestrator_releases_db_transaction_during_llm_stream() -> None:
     assert saved_roles == ["user", "assistant"]
     assert fake_db.in_transaction() is False
     assert any(name == "message.completed" for name, _ in events)
+
+
+@pytest.mark.asyncio
+async def test_orchestrator_cancel_mid_stream_leaves_no_open_tx() -> None:
+    """Client disconnect/cancel mid-LLM-stream leaves no dangling DB transaction."""
+
+    class FakeSession:
+        new: set = set()
+        dirty: set = set()
+        deleted: set = set()
+
+        def __init__(self) -> None:
+            self._in_tx = True
+
+        def in_transaction(self) -> bool:
+            return self._in_tx
+
+        def commit(self) -> None:
+            self._in_tx = False
+
+    fake_db = FakeSession()
+    conv = Conversation(
+        id=uuid.uuid4(),
+        user_id=uuid.uuid4(),
+        title="Cancel test",
+        status="active",
+        state="IDLE",
+        context_json={},
+    )
+    user = AuthenticatedUserContext(
+        user_id=conv.user_id,
+        email="u@example.com",
+        name="User",
+        city="Bengaluru",
+        default_address="10 MG Road, Bengaluru",
+        lat=None,
+        lng=None,
+        diet="veg",
+        allergens=[],
+        default_budget=400,
+        preferred_language="auto",
+    )
+
+    class MultiChunkLLM:
+        provider_name = "inspect_test"
+        model_name = "inspect-v1"
+
+        async def stream_chat(self, **_kwargs):
+            yield LLMTextDelta(text="Chunk 1 ")
+            yield LLMTextDelta(text="Chunk 2 ")
+            yield LLMDone(finish_reason="stop")
+
+    fake_mcp = MagicMock()
+    fake_mcp.list_tools = AsyncMock(return_value=[])
+
+    orig_add_message = repo.add_message
+    orig_get_pending = repo.get_active_pending_action
+    orig_list_recent = repo.list_recent_messages
+    orig_update_state = repo.update_conversation_state
+    try:
+        repo.add_message = lambda _s, *, conversation_id, role, content, metadata=None: (  # type: ignore[assignment]
+            setattr(fake_db, "_in_tx", False)
+            or ConversationMessage(id=uuid.uuid4(), conversation_id=conversation_id, role=role, content=content)
+        )
+        repo.get_active_pending_action = lambda *_a, **_kw: setattr(fake_db, "_in_tx", True) or None  # type: ignore[assignment]
+        repo.list_recent_messages = lambda *_a, **_kw: setattr(fake_db, "_in_tx", True) or []  # type: ignore[assignment]
+        repo.update_conversation_state = lambda *_a, **_kw: None  # type: ignore[assignment]
+
+        orch = GenieOrchestrator(
+            settings=_make_settings(),
+            db=fake_db,  # type: ignore[arg-type]
+            llm_provider=MultiChunkLLM(),  # type: ignore[arg-type]
+            cipher=make_test_cipher(),
+            request_id="req-cancel-test",
+        )
+        gen = orch.run_turn(
+            user=user,
+            conversation=conv,
+            created_new=False,
+            user_message="Hi",
+            mcp_client=fake_mcp,
+        )
+        async for ev_name, _ev_data in gen:
+            if ev_name == "message.delta":
+                await gen.aclose()
+                break
+    finally:
+        repo.add_message = orig_add_message  # type: ignore[assignment]
+        repo.get_active_pending_action = orig_get_pending  # type: ignore[assignment]
+        repo.list_recent_messages = orig_list_recent  # type: ignore[assignment]
+        repo.update_conversation_state = orig_update_state  # type: ignore[assignment]
+
+    assert fake_db.in_transaction() is False

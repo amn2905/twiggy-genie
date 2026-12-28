@@ -1,12 +1,12 @@
 # Twiggy Genie — G2 Preference Memory Evaluation Report
 
-- **Timestamp:** `2026-12-27T07:56:15.128913+00:00`
+- **Timestamp:** `2026-12-27T08:45:23.534319+00:00`
 - **Isolated DB:** `twiggy_genie_qa`
 - **Result:** **`12/12 PASS`**
 
 | # | Scenario | Status | Detail |
 | --- | --- | :---: | --- |
-| 1 | `returning_user_recommendation` | **PASS** | len=74 |
+| 1 | `returning_user_recommendation` | **PASS** | len=190 |
 | 2 | `repeated_cuisine_preference` | **PASS** | cuisine={'cuisine': 'South Indian'} |
 | 3 | `repeated_dish_preference` | **PASS** | dish={'dish_id': 'D0001', 'name': 'Mysore Masala Dosa'} |
 | 4 | `explicit_preference_update_nl` | **PASS** | saved_medium=True |
